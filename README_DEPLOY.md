@@ -1,4 +1,4 @@
-# GlassERP SaaS v1.0 — Deployment & Migration Guide
+# Glass Nexus India SaaS v1.0 — Deployment & Migration Guide
 
 ## 1. Folder Overview
 - Root HTML pages: `login.html`, `index.html`, `office.html`, `update.html`, `pending.html`, `dispatch.html`, `search.html`, `size-finder.html`, `breakage.html`, `load-monitoring.html`, `reports.html`, `history.html`, `archive.html`, `admin.html`, `super-admin.html`

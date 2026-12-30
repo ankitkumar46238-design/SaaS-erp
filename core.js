@@ -38,7 +38,7 @@ var db = firebase.database();
 try { auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch (e) {}
 
 const APP_VERSION = "v1.0";
-const DEFAULT_BRAND_NAME = "GlassERP Cloud";
+const DEFAULT_BRAND_NAME = "Glass Nexus India";
 var EFFECTIVE_BED_AREA = 7.2835;
 var DEFAULT_FULL_BED_AREA = 10.405;
 
@@ -47,7 +47,7 @@ window.COMPANY_PROFILE = {
     companyId: "",
     code: "",
     name: DEFAULT_BRAND_NAME,
-    shortPrefix: "GlassERP",
+    shortPrefix: "GlassNexus",
     addressLine1: "",
     addressLine2: "",
     gstin: "",
@@ -88,8 +88,8 @@ function companyStorageKey(baseKey) {
 }
 
 function getCompanyFilePrefix() {
-    var raw = (window.COMPANY_PROFILE && (window.COMPANY_PROFILE.shortPrefix || window.COMPANY_PROFILE.name)) || "GlassERP";
-    return String(raw).replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "").substring(0, 20) || "GlassERP";
+    var raw = (window.COMPANY_PROFILE && (window.COMPANY_PROFILE.shortPrefix || window.COMPANY_PROFILE.name)) || "GlassNexus";
+    return String(raw).replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "").substring(0, 20) || "GlassNexus";
 }
 
 // ===== DEPARTMENTS ENGINE =====
@@ -734,7 +734,14 @@ function initAppShell(opts) {
 
         db.ref("users/" + user.uid).once("value").then(async snap => {
             var ud = snap.val();
+            var isSA = false;
+            try { isSA = (await db.ref("super_admins/" + user.uid).once("value")).val() === true; } catch (e) {}
+
             if (!ud || ud.status !== "approved" || !ud.companyId) {
+                if (isSA) {
+                    window.location.replace("super-admin.html");
+                    return;
+                }
                 await auth.signOut();
                 window.location.replace("login.html");
                 return;
@@ -742,12 +749,10 @@ function initAppShell(opts) {
             window.currentUserProfile = ud;
             window.CURRENT_COMPANY_ID = ud.companyId;
 
-            db.ref("super_admins/" + user.uid).once("value").then(sa => {
-                if (sa.val() === true) {
-                    window.isSuperAdminUser = true;
-                    if ($("superAdminNavLink")) $("superAdminNavLink").classList.remove("hide");
-                }
-            }).catch(() => {});
+            if (isSA) {
+                window.isSuperAdminUser = true;
+                if ($("superAdminNavLink")) $("superAdminNavLink").classList.remove("hide");
+            }
 
             var profSnap = await db.ref(companyPath("profile")).once("value");
             var profile = profSnap.val();

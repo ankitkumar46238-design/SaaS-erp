@@ -67,7 +67,7 @@ exports.handler = async function (event) {
                         headers: {
                             "Authorization": "Bearer " + orKey,
                             "Content-Type": "application/json",
-                            "X-Title": "GlassERP SaaS"
+                            "X-Title": "Glass Nexus India"
                         },
                         body: JSON.stringify({
                             model: "meta-llama/llama-4-scout:free",
