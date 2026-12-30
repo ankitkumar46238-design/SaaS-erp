@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<title>Search Orders • GlassERP</title>
+</head>
+<body>
+<div class="wrap">
+    <div class="box">
+        <div class="page-hero">
+            <div><h2>Search Orders</h2><div class="subtitle">Filter by W.O. No., Customer, PI No., or production status</div></div>
+            <span class="pill pill-blue" id="matchCountBadge">0 Orders</span>
+        </div>
+        <input id="searchTxt" placeholder="Search W.O. No., Customer, or PI No..." oninput="renderSearch()">
+        <div class="chip-row" id="statusChips">
+            <button type="button" class="filter-chip active" onclick="setStatusFilter('ALL', this)">All</button>
+            <button type="button" class="filter-chip" onclick="setStatusFilter('Pending', this)">Pending</button>
+            <button type="button" class="filter-chip" onclick="setStatusFilter('In Progress', this)">In Progress</button>
+            <button type="button" class="filter-chip" onclick="setStatusFilter('LATE', this)">Overdue</button>
+            <button type="button" class="filter-chip" onclick="setStatusFilter('Completed', this)">Completed</button>
+            <button type="button" class="filter-chip" onclick="setStatusFilter('Dispatched', this)">Dispatched</button>
+        </div>
+        <div id="results">Loading...</div>
+    </div>
+</div>
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script>
+var currentStatusFilter = "ALL";
+function setStatusFilter(st, btn) { currentStatusFilter = st; document.querySelectorAll("#statusChips .filter-chip").forEach(b => b.classList.remove("active")); btn.classList.add("active"); renderSearch(); }
+function renderSearch() {
+    var v = ($("searchTxt").value || "").trim().toLowerCase(), arr = [];
+    Object.keys(window.liveStatsData).forEach(k => {
+        var d = window.liveStatsData[k]; if (!d) return;
+        var ok = currentStatusFilter === "ALL" ? true : (currentStatusFilter === "LATE" ? (d.status !== "Completed" && d.status !== "Dispatched" && isLate(d.date)) : d.status === currentStatusFilter);
+        if (ok && (!v || (d.woNo || "").toLowerCase().includes(v) || (d.customer || "").toLowerCase().includes(v) || (d.poNo || "").toLowerCase().includes(v))) arr.push(d);
+    });
+    arr.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+    $("matchCountBadge").innerText = arr.length + " Orders";
+    $("results").innerHTML = arr.slice(0, 120).map(d => {
+        var col = d.status === "Completed" ? "#16a34a" : (d.status === "In Progress" ? "#ea580c" : (d.status === "Dispatched" ? "#0891b2" : "#dc2626"));
+        var late = (d.status !== "Completed" && d.status !== "Dispatched" && isLate(d.date)) ? `<span class="pill pill-red">Overdue (${getOrderAgeDays(d.date)}d)</span>` : "";
+        return `<div class="card" style="border-left-color:${col};" onclick="window.location.href='index.html?wo=${encodeURIComponent(d.woNo)}'">
+            <div style="flex:1;"><b style="font-size:15px; color:var(--primary-light);">W.O. ${sanitize(d.woNo)}</b> ${late}
+                <div style="color:var(--muted); font-size:13px; margin-top:2px;">${sanitize(d.customer || "N/A")} &bull; PI No.: ${sanitize(d.poNo || "-")} &bull; Date: ${d.date || "-"}</div>
+                <div style="font-size:12px; font-weight:800; margin-top:5px;">Qty: ${d.totalQty} | Produced: <span style="color:#16a34a;">${d.produced || 0}</span> | Pending: <span style="color:#dc2626;">${d.pending || 0}</span> | ${d.totalSqm} SQM</div></div>
+            <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;"><b style="color:${col}; font-size:12.5px;">${sanitize(d.status)}</b>${d.status !== "Completed" && d.status !== "Dispatched" ? `<a href="update.html?wo=${encodeURIComponent(d.woNo)}" class="btn orange btn-sm" onclick="event.stopPropagation()">Update</a>` : ""}</div>
+        </div>`;
+    }).join("") || "<div style='padding:24px; text-align:center; color:var(--muted); font-weight:700;'>No matching orders found.</div>";
+}
+initAppShell({ pageId: "search", onOrdersUpdate: renderSearch });
+</script>
+</body>
+</html>

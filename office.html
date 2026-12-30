@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<title>Office • GlassERP</title>
+<style>
+  .office-subbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:var(--surface); border:1px solid var(--border); border-radius:15px; padding:12px 16px; margin-bottom:14px; box-shadow:var(--shadow-sm); }
+  .office-subbar h2 { margin:0; font-size:17px; color:var(--primary-light); }
+  .office-subbar small { color:var(--muted); font-size:11.5px; display:block; }
+  .tabs { display:flex; gap:7px; margin-bottom:12px; flex-wrap:wrap; }
+  .tab-btn { width:auto; margin:0; box-shadow:none; border:1.5px solid var(--border); background:var(--surface); color:var(--text); padding:8.5px 13px; border-radius:10px; font-weight:800; cursor:pointer; font-size:12.5px; }
+  .tab-btn.active { background:var(--primary-2); color:#fff; border-color:var(--primary-2); box-shadow:0 3px 10px rgba(29,78,216,.25); }
+  .tab-btn.smart-tab { border-color:#16a34a; color:#15803d; }
+  .tab-btn.smart-tab.active { background:linear-gradient(135deg,#15803d,#16a34a); color:#fff; border-color:#15803d; }
+  .box-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1.5px solid var(--border); padding-bottom:10px; margin-bottom:12px; }
+  .box-head h2 { margin:0; font-size:16px; color:var(--primary-light); }
+  .smart-lock-bar { background:var(--surface-2); border:1.5px solid var(--border); border-radius:13px; padding:12px; margin-bottom:12px; }
+  .unit-toggle-btn { width:auto; margin:0; border:2px solid var(--primary-2); border-radius:12px; padding:9px 16px; font-size:13px; font-weight:900; background:linear-gradient(135deg,var(--primary-2),var(--primary-light)); color:#fff; }
+  .unit-toggle-btn.inch-mode { background:linear-gradient(135deg,#0e7490,#0891b2); border-color:#0e7490; }
+  .q-chip { width:auto; margin:0; box-shadow:none; border:1.5px solid var(--border); background:var(--surface); color:var(--text); padding:5px 11px; border-radius:999px; font-size:12px; font-weight:800; cursor:pointer; }
+  .q-chip.active { background:var(--primary-2); color:#fff; border-color:var(--primary-2); }
+  .q-chip.type-active { background:#7c3aed; color:#fff; border-color:#7c3aed; }
+  .fast-entry-console { background:#0b2545; color:#fff; border-radius:16px; padding:16px; box-shadow:0 12px 30px rgba(11,37,69,.24); margin-bottom:14px; transition:box-shadow .2s; }
+  .fast-entry-console.flash-ok { box-shadow:0 0 0 4px #22c55e, 0 12px 30px rgba(22,163,74,.45); }
+  .fast-fields-grid { display:grid; grid-template-columns:1.1fr 1.1fr .95fr .95fr .75fr auto; gap:8px; align-items:end; }
+  @media (max-width:900px) { .fast-fields-grid { grid-template-columns:1fr 1fr; } }
+  .fast-field-box label { display:block; color:#93c5fd; font-size:10.5px; font-weight:800; text-transform:uppercase; margin-bottom:4px; }
+  .fast-inp { width:100%; padding:13px 10px; font-size:21px; font-weight:900; text-align:center; border:2.5px solid #334155; border-radius:12px; background:#0f172a; color:#fff; }
+  .fast-inp.cross-inp { border-color:#475569; background:#0c192c; color:#fde68a; font-size:18px; }
+  .fast-inp:focus, .fast-inp.active-slot { border-color:#38bdf8; background:#1e293b; box-shadow:0 0 0 3px rgba(56,189,248,.32); }
+  .fast-preview-strip { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:11px; padding:8px 12px; border-radius:10px; background:rgba(255,255,255,.08); font-size:12px; font-weight:700; color:#e2e8f0; }
+  .kbd-hint { display:inline-block; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.28); padding:1px 6px; border-radius:5px; font-size:10px; font-weight:800; color:#fff; }
+  .keypad-shell { margin-top:12px; background:rgba(15,23,42,.65); border:1px solid rgba(255,255,255,.14); border-radius:14px; padding:10px; }
+  .frac-row { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-bottom:7px; }
+  .frac-key { background:#1e3a5f; color:#bae6fd; border:1px solid #0284c7; border-radius:8px; padding:7px 4px; font-size:12px; font-weight:800; box-shadow:none; }
+  .numpad-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; }
+  .np-key { background:#1e293b; color:#fff; border:1.5px solid #334155; border-radius:11px; padding:13px 6px; font-size:20px; font-weight:900; box-shadow:none; }
+  .np-key.np-del { background:#450a0a; border-color:#991b1b; color:#fca5a5; font-size:15px; }
+  .np-key.np-prev { background:#334155; color:#e2e8f0; font-size:13px; }
+  .np-key.np-next { background:linear-gradient(135deg,#16a34a,#22c55e); border-color:#15803d; color:#fff; font-size:14px; grid-row:span 2; }
+  .np-key.np-quick-add { background:linear-gradient(135deg,#ea580c,#f97316); border-color:#c2410c; color:#fff; font-size:12px; }
+  .feed-item { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:9px 12px; background:var(--surface-2); border:1px solid var(--border); border-left:4px solid #16a34a; border-radius:10px; margin-top:7px; }
+  .office-table-wrap { overflow-x:auto; border:1.5px solid var(--border); border-radius:10px; margin-top:10px; }
+  .office-table-wrap table { width:100%; min-width:1020px; border-collapse:collapse; }
+  .office-table-wrap th { background:#0b2545; color:#fff; font-size:10.5px; }
+  .office-table-wrap td input, .office-table-wrap td select { padding:4.5px; font-size:12px; border:1px solid transparent; background:transparent; text-align:center; }
+  .inch-inp { background:rgba(14,165,233,.09) !important; color:var(--primary-light); font-weight:800; }
+  .chg-cell { background:rgba(234,88,12,.09) !important; color:var(--warning); font-weight:800; }
+  .summary-grid { display:grid; grid-template-columns:1.35fr 1fr; gap:14px; margin-top:14px; }
+  @media (max-width:820px) { .summary-grid { grid-template-columns:1fr; } }
+  .totals-card { background:var(--surface-2); border:1.5px solid var(--border); border-radius:12px; padding:14px; }
+  .tot-line { display:flex; justify-content:space-between; padding:4.5px 0; font-size:13px; font-weight:700; }
+  .tot-line.grand { border-top:2px solid var(--primary-light); margin-top:6px; padding-top:8px; font-size:16.5px; color:var(--primary-light); font-weight:900; }
+  .proc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(175px,1fr)); gap:8px; margin:10px 0 14px; background:var(--surface-2); padding:12px; border-radius:11px; border:1px solid var(--border); }
+  .proc-item { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; background:var(--surface); border:1px solid var(--border); padding:7px 9px; border-radius:8px; cursor:pointer; }
+  .proc-item input { width:auto; margin:0; }
+  .proc-item.checked { background:rgba(37,99,235,0.14); border-color:var(--primary-light); color:var(--primary-light); }
+  .list-card { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:var(--surface-2); border:1px solid var(--border); border-left:4px solid var(--primary-2); border-radius:10px; padding:11px 14px; margin-top:8px; }
+  .logo-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; }
+  .logo-card { background:var(--surface-2); border:1.5px solid var(--border); border-radius:12px; padding:14px; text-align:center; }
+  .logo-preview { height:54px; max-width:100%; object-fit:contain; background:#fff; border:1px solid var(--border); border-radius:8px; padding:4px; margin:8px auto; display:none; }
+</style>
+</head>
+<body>
+<div class="wrap" style="padding-bottom:0;">
+  <div class="office-subbar">
+    <div>
+      <h2>Office &mdash; PI, Quotation &amp; Work Order</h2>
+      <small>Quick Size Entry &bull; Document Numbering Series &bull; Direct Release to Production</small>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn purple btn-sm" id="ocrSwitchBtn" onclick="toggleOcrDashboard()">Scan Order (OCR)</button>
+      <button type="button" class="btn teal btn-sm" onclick="showTab('branding', $('tabBtnBranding'))">Company Profile</button>
+    </div>
+  </div>
+</div>
+
+<div class="wrap" id="officeWorkspace">
+  <div class="tabs">
+    <button type="button" class="tab-btn smart-tab active" id="tabBtnSmart" onclick="showTab('smart', this)">Quick Size Entry</button>
+    <button type="button" class="tab-btn" id="tabBtnPi" onclick="showTab('pi', this)">PI / Quotation (<span id="tabPiCount">0</span>)</button>
+    <button type="button" class="tab-btn" id="tabBtnWo" onclick="showTab('wo', this)">Work Order</button>
+    <button type="button" class="tab-btn" id="tabBtnBranding" onclick="showTab('branding', this)">Company Profile &amp; Branding</button>
+    <button type="button" class="tab-btn" id="tabBtnParties" onclick="showTab('parties', this)">Customers</button>
+    <button type="button" class="tab-btn" id="tabBtnRates" onclick="showTab('rates', this)">Rate Master</button>
+    <button type="button" class="tab-btn" id="tabBtnSaved" onclick="showTab('saved', this)">Saved Documents</button>
+  </div>
+
+  <!-- TAB 0: QUICK SIZE ENTRY -->
+  <div id="tab-smart">
+    <div class="box">
+      <div class="box-head">
+        <div>
+          <h2>Quick Size Entry</h2>
+          <div style="font-size:12px; color:var(--muted); margin-top:2px;">Syncing live into <b id="smartTargetLabel" style="color:var(--primary-light);">PI Document</b></div>
+        </div>
+        <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
+          <button type="button" id="unitToggleBtn" class="unit-toggle-btn" onclick="toggleSmartUnit()">UNIT: MM (F2)</button>
+          <button type="button" id="keypadToggleBtn" class="btn gray btn-sm" onclick="toggleTouchKeypad()">Touch Numpad: OFF</button>
+        </div>
+      </div>
+
+      <div class="smart-lock-bar">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+          <strong style="font-size:12.5px; color:var(--primary-light);">1. Glass Specification &amp; Rate (Select once for rapid entry)</strong>
+          <div class="chip-row" style="margin:0;">
+            <button type="button" class="q-chip" onclick="quickPickThickness('4MM')">4MM</button>
+            <button type="button" class="q-chip" onclick="quickPickThickness('5MM')">5MM</button>
+            <button type="button" class="q-chip" onclick="quickPickThickness('6MM')">6MM</button>
+            <button type="button" class="q-chip" onclick="quickPickThickness('8MM')">8MM</button>
+            <button type="button" class="q-chip" onclick="quickPickThickness('10MM')">10MM</button>
+            <button type="button" class="q-chip active" onclick="quickPickThickness('12MM')">12MM</button>
+          </div>
+        </div>
+        <div class="row" style="margin-bottom:4px;">
+          <div class="col" style="flex:2.2;">
+            <label class="field-label">Glass Specification</label>
+            <input id="smartSpec" list="rateSpecDatalist" value="12MM CLEAR TOUGHENED GLASS" oninput="onSmartSpecInput()" onkeydown="if(event.key==='Enter'){event.preventDefault(); focusSmartField('smartH');}">
+            <datalist id="rateSpecDatalist"></datalist>
+          </div>
+          <div class="col" style="max-width:140px;">
+            <label class="field-label">Rate (INR/SQM)</label>
+            <input type="number" id="smartRate" value="0" min="0" oninput="updateSmartLivePreview()" onkeydown="if(event.key==='Enter'){event.preventDefault(); focusSmartField('smartH');}">
+          </div>
+          <div class="col" style="flex:1.4;">
+            <label class="field-label">Type (Alt+1/2/3)</label>
+            <div style="display:flex; gap:5px; margin-top:2px;">
+              <button type="button" class="q-chip type-active" id="stTypeBLOCK" onclick="setSmartType('BLOCK')">BLOCK</button>
+              <button type="button" class="q-chip" id="stTypeDRAWING" onclick="setSmartType('DRAWING')">DRAWING</button>
+              <button type="button" class="q-chip" id="stTypeTEMPLATE" onclick="setSmartType('TEMPLATE')">TEMPLATE</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="fast-entry-console" id="fastConsole">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+          <span style="font-size:12px; font-weight:700; color:#bae6fd;">
+            2. Dimensions &mdash; <span class="kbd-hint">H</span> &rarr; <span class="kbd-hint">W</span> &rarr; <span class="kbd-hint">H-Cross</span> &rarr; <span class="kbd-hint">W-Cross</span> &rarr; <span class="kbd-hint">Qty</span> (Press Enter twice to skip optional cross dimensions)
+          </span>
+          <span style="font-size:11px; color:#94a3b8;"><span class="kbd-hint">F2</span> MM/Inch &bull; <span class="kbd-hint">Ctrl+Z</span> Undo</span>
+        </div>
+        <div class="fast-fields-grid">
+          <div class="fast-field-box"><label id="lblSmartH">Height (MM) *</label><input type="text" inputmode="decimal" id="smartH" class="fast-inp active-slot" placeholder="e.g. 1200" autocomplete="off" onfocus="setActiveSlot('smartH')" oninput="updateSmartLivePreview()" onkeydown="handleSmartKey(event,'smartH')"></div>
+          <div class="fast-field-box"><label id="lblSmartW">Width (MM) *</label><input type="text" inputmode="decimal" id="smartW" class="fast-inp" placeholder="e.g. 600" autocomplete="off" onfocus="setActiveSlot('smartW')" oninput="updateSmartLivePreview()" onkeydown="handleSmartKey(event,'smartW')"></div>
+          <div class="fast-field-box"><label id="lblSmartHC" style="color:#fcd34d;">H-Cross (Opt.)</label><input type="text" inputmode="decimal" id="smartHC" class="fast-inp cross-inp" placeholder="Optional" autocomplete="off" onfocus="setActiveSlot('smartHC')" oninput="updateSmartLivePreview()" onkeydown="handleSmartKey(event,'smartHC')"></div>
+          <div class="fast-field-box"><label id="lblSmartWC" style="color:#fcd34d;">W-Cross (Opt.)</label><input type="text" inputmode="decimal" id="smartWC" class="fast-inp cross-inp" placeholder="Optional" autocomplete="off" onfocus="setActiveSlot('smartWC')" oninput="updateSmartLivePreview()" onkeydown="handleSmartKey(event,'smartWC')"></div>
+          <div class="fast-field-box"><label>Qty (Pcs)</label><input type="text" inputmode="numeric" id="smartQty" class="fast-inp" value="1" autocomplete="off" onfocus="setActiveSlot('smartQty'); this.select();" oninput="updateSmartLivePreview()" onkeydown="handleSmartKey(event,'smartQty')"></div>
+          <div><button type="button" class="btn green" style="height:56px; padding:0 16px; font-size:14px; width:100%;" onclick="smartNextOrAdd()">Next / Add</button></div>
+        </div>
+        <div class="fast-preview-strip">
+          <span id="smartConvPreview">Enter height and width to preview dimensions and chargeable area.</span>
+          <span id="smartAmtPreview" style="color:#4ade80; font-size:13.5px;">Rs. 0.00</span>
+        </div>
+        <div id="touchKeypadShell" class="keypad-shell hide">
+          <div id="inchFracRow" class="frac-row hide">
+            <button type="button" class="frac-key" onclick="kpAppend('.125')">1/8 (.125)</button>
+            <button type="button" class="frac-key" onclick="kpAppend('.25')">1/4 (.25)</button>
+            <button type="button" class="frac-key" onclick="kpAppend('.5')">1/2 (.5)</button>
+            <button type="button" class="frac-key" onclick="kpAppend('.75')">3/4 (.75)</button>
+            <button type="button" class="frac-key" onclick="kpAppend('.375')">3/8 (.375)</button>
+          </div>
+          <div class="numpad-grid">
+            <button type="button" class="np-key" onclick="kpAppend('7')">7</button>
+            <button type="button" class="np-key" onclick="kpAppend('8')">8</button>
+            <button type="button" class="np-key" onclick="kpAppend('9')">9</button>
+            <button type="button" class="np-key np-del" onclick="kpBackspace()">DEL</button>
+            <button type="button" class="np-key" onclick="kpAppend('4')">4</button>
+            <button type="button" class="np-key" onclick="kpAppend('5')">5</button>
+            <button type="button" class="np-key" onclick="kpAppend('6')">6</button>
+            <button type="button" class="np-key np-prev" onclick="kpPrevField()">Prev</button>
+            <button type="button" class="np-key" onclick="kpAppend('1')">1</button>
+            <button type="button" class="np-key" onclick="kpAppend('2')">2</button>
+            <button type="button" class="np-key" onclick="kpAppend('3')">3</button>
+            <button type="button" class="np-key np-next" onclick="smartNextOrAdd()">Next</button>
+            <button type="button" class="np-key" onclick="kpAppend('.')">.</button>
+            <button type="button" class="np-key" onclick="kpAppend('0')">0</button>
+            <button type="button" class="np-key np-quick-add" onclick="commitSmartEntry(true)">Add Item</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <div>
+          <strong style="font-size:14px; color:var(--primary-light);">Added Items (Synced to PI Sheet)</strong>
+          <div style="font-size:12px; color:var(--muted);" id="smartTotalsBar">Total: 0 Pcs &bull; 0.000 SQM &bull; Grand Total: Rs. 0.00</div>
+        </div>
+        <div style="display:flex; gap:7px; flex-wrap:wrap;">
+          <button type="button" class="btn orange btn-sm" onclick="undoLastSmartEntry()">Undo Last</button>
+          <button type="button" class="btn blue btn-sm" onclick="showTab('pi', $('tabBtnPi'))">Open PI Sheet</button>
+          <button type="button" class="btn green btn-sm" onclick="downloadPIPDF()">Download PI PDF</button>
+          <button type="button" class="btn purple btn-sm" onclick="convertPIToWorkOrder()">Convert to W.O.</button>
+        </div>
+      </div>
+      <div id="smartLiveFeed" style="max-height:360px; overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- TAB 1: PI / QUOTATION -->
+  <div id="tab-pi" class="hide">
+    <div class="box">
+      <div class="box-head">
+        <h2>Proforma Invoice / Quotation</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <span class="pill pill-orange" id="piRuleBadge">Chargeable = Actual + 30mm</span>
+          <button type="button" class="btn green btn-sm" onclick="showTab('smart', $('tabBtnSmart'))">Quick Size Entry</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="col"><label class="field-label">Document Type</label><select id="docType" onchange="updateSmartTargetHeader()"><option value="PROFORMA INVOICE">PROFORMA INVOICE</option><option value="QUOTATION">QUOTATION</option></select></div>
+        <div class="col"><label class="field-label">PI No. <a href="javascript:void(0)" onclick="applyNextAutoSerial('pi')" style="color:var(--primary-light); text-decoration:none;">[Auto]</a></label><input id="piNo" placeholder="S1-1" oninput="updateSmartTargetHeader()"></div>
+        <div class="col"><label class="field-label">Date</label><input type="date" id="piDate"></div>
+        <div class="col"><label class="field-label">Billing Allowance (mm)</label><input type="number" id="chgAllow" value="30" min="0" max="100" oninput="recalcPI()"></div>
+        <div class="col"><label class="field-label">GST Mode</label><select id="piGstType" onchange="recalcPI()"><option value="igst">IGST 18%</option><option value="cgst_sgst">CGST 9% + SGST 9%</option></select></div>
+      </div>
+      <div class="row">
+        <div class="col" style="flex:1.4;"><label class="field-label">Saved Customer</label><select id="partyPicker" onchange="pickParty(this.value)"><option value="">-- Select Customer --</option></select></div>
+        <div class="col" style="flex:1.6;"><label class="field-label">Customer *</label><input id="cName" placeholder="Customer Name" oninput="updateSmartTargetHeader()"></div>
+        <div class="col"><label class="field-label">Destination</label><input id="cDest" placeholder="City / Site"></div>
+        <div class="col"><label class="field-label">Phone / GSTIN</label><input id="cPhone" placeholder="Phone or GSTIN"></div>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; flex-wrap:wrap; gap:8px;">
+        <div style="font-size:12px; color:var(--muted);">Items from Quick Size Entry appear automatically below and can be edited inline.</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn blue btn-sm" onclick="addPiRow()">Add Row</button>
+          <button type="button" class="btn purple btn-sm" onclick="addNewSpecGroup()">Add Glass Group</button>
+        </div>
+      </div>
+      <div class="office-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:45px">S.No.</th>
+              <th style="width:170px">Glass Specification</th>
+              <th style="width:74px; background:#0369a1;">H (in)</th>
+              <th style="width:74px; background:#0369a1;">W (in)</th>
+              <th style="width:78px">H (mm)</th>
+              <th style="width:78px">W (mm)</th>
+              <th style="width:78px; background:#9a3412;">Chg H</th>
+              <th style="width:78px; background:#9a3412;">Chg W</th>
+              <th style="width:55px">Qty</th>
+              <th style="width:78px">SQM</th>
+              <th style="width:68px; background:#92400e;">H-Cross</th>
+              <th style="width:68px; background:#92400e;">W-Cross</th>
+              <th style="width:92px">Type</th>
+              <th style="width:76px">Rate</th>
+              <th style="width:92px">Amount</th>
+              <th style="width:40px">Action</th>
+            </tr>
+          </thead>
+          <tbody id="piBody"></tbody>
+        </table>
+      </div>
+      <div id="piGroupSummary" style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;"></div>
+      <div class="summary-grid">
+        <div>
+          <div class="row">
+            <div class="col"><label class="field-label">Holes / Cutout Charges</label><input type="number" id="piExtra" value="0" min="0" oninput="recalcPI()"></div>
+            <div class="col"><label class="field-label">Transport / Packing</label><input type="number" id="piTransport" value="0" min="0" oninput="recalcPI()"></div>
+            <div class="col"><label class="field-label">Discount</label><input type="number" id="piDiscount" value="0" min="0" oninput="recalcPI()"></div>
+          </div>
+          <label class="field-label">Terms &amp; Conditions</label>
+          <textarea id="piTerms" rows="5"></textarea>
+        </div>
+        <div class="totals-card">
+          <div class="tot-line"><span>Total Qty:</span><span id="sumQty">0 Pcs</span></div>
+          <div class="tot-line"><span>Actual Area:</span><span id="sumActSqm">0.000 SQM</span></div>
+          <div class="tot-line" style="color:var(--warning);"><span>Chargeable Area:</span><span id="sumChgSqm">0.000 SQM</span></div>
+          <div class="tot-line"><span>Basic Glass Amount:</span><span id="sumBasic">Rs. 0.00</span></div>
+          <div class="tot-line"><span>Extra + Transport - Disc:</span><span id="sumAdj">Rs. 0.00</span></div>
+          <div class="tot-line"><span>Taxable Total:</span><span id="sumTaxable">Rs. 0.00</span></div>
+          <div class="tot-line" id="rowIgst"><span>IGST (18%):</span><span id="sumIgst">Rs. 0.00</span></div>
+          <div class="tot-line hide" id="rowCgst"><span>CGST (9%):</span><span id="sumCgst">Rs. 0.00</span></div>
+          <div class="tot-line hide" id="rowSgst"><span>SGST (9%):</span><span id="sumSgst">Rs. 0.00</span></div>
+          <div class="tot-line" style="color:var(--muted); font-size:12px;"><span>Round Off:</span><span id="sumRound">Rs. 0.00</span></div>
+          <div class="tot-line grand"><span>GRAND TOTAL:</span><span id="sumGrand">Rs. 0.00</span></div>
+          <div id="sumWords" style="font-size:11px; color:var(--muted); margin-top:4px; font-weight:700;"></div>
+        </div>
+      </div>
+      <div style="display:flex; gap:9px; flex-wrap:wrap; margin-top:16px;">
+        <button type="button" class="btn green btn-sm" onclick="saveCurrentPI()">Save PI</button>
+        <button type="button" class="btn blue btn-sm" onclick="downloadPIPDF()">Download PI PDF</button>
+        <button type="button" class="btn teal btn-sm" onclick="downloadPIExcel()">Download PI Excel</button>
+        <button type="button" class="btn purple btn-sm" onclick="convertPIToWorkOrder()">Convert to Work Order</button>
+        <button type="button" class="btn orange btn-sm" onclick="resetPIForm()">New Blank PI</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: WORK ORDER -->
+  <div id="tab-wo" class="hide">
+    <div class="box">
+      <div class="box-head">
+        <h2>Work Order</h2>
+        <label style="display:inline-flex; align-items:center; gap:5px; margin:0; cursor:pointer; font-size:12px; font-weight:700;">
+          <input type="checkbox" id="woShowContact" style="width:auto; margin:0;"> Show Company Contact on PDF
+        </label>
+      </div>
+      <div class="row">
+        <div class="col"><label class="field-label">W.O. No. * <a href="javascript:void(0)" onclick="applyNextAutoSerial('wo')" style="color:var(--primary-light); text-decoration:none;">[Auto]</a></label><input id="woNo" placeholder="S1-1"></div>
+        <div class="col"><label class="field-label">PI No.</label><input id="woPiNo" placeholder="PI No."></div>
+        <div class="col" style="flex:1.5;"><label class="field-label">Customer *</label><input id="woCust" placeholder="Customer Name"></div>
+        <div class="col"><label class="field-label">Destination</label><input id="woDest" placeholder="City / Site"></div>
+      </div>
+      <div class="row">
+        <div class="col"><label class="field-label">Order Date</label><input type="date" id="woOrderDate"></div>
+        <div class="col"><label class="field-label">Issue Date</label><input type="date" id="woIssueDate"></div>
+        <div class="col"><label class="field-label">Dispatch Date</label><input type="date" id="woDispDate"></div>
+      </div>
+      <label class="field-label" style="margin-top:8px;">Process Checklist</label>
+      <div class="proc-grid" id="processChecklist"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; flex-wrap:wrap; gap:8px;">
+        <strong style="font-size:13.5px; color:var(--primary-light);">Work Order Glass Items (Actual Production Size)</strong>
+        <button type="button" class="btn blue btn-sm" onclick="addWoRow()">Add Row</button>
+      </div>
+      <div class="office-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:45px">S.No.</th>
+              <th style="width:170px">Glass Specification</th>
+              <th style="width:58px">Qty</th>
+              <th style="width:76px; background:#0369a1;">H (in)</th>
+              <th style="width:76px; background:#0369a1;">W (in)</th>
+              <th style="width:82px">H (mm)</th>
+              <th style="width:82px">W (mm)</th>
+              <th style="width:82px">SQM</th>
+              <th style="width:72px; background:#92400e;">H-Cross</th>
+              <th style="width:72px; background:#92400e;">W-Cross</th>
+              <th style="width:92px">Type</th>
+              <th style="width:130px">Remarks</th>
+              <th style="width:40px">Action</th>
+            </tr>
+          </thead>
+          <tbody id="woBody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:12px; background:var(--surface-2); padding:12px 16px; border-radius:10px; border:1px solid var(--border);">
+        <div style="font-weight:800; font-size:13.5px; color:var(--primary-light);">
+          Total Qty: <span id="woTotQty" style="color:var(--success);">0</span> Pcs &nbsp;|&nbsp;
+          Actual SQM: <span id="woTotSqm">0.000</span> &nbsp;|&nbsp;
+          Est. Loads: <span id="woTotLoads" style="color:var(--warning);">0.0</span>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn green btn-sm" onclick="saveCurrentWO()">Save Work Order</button>
+          <button type="button" class="btn blue btn-sm" onclick="downloadWOPDF()">Download W.O. PDF</button>
+          <button type="button" class="btn teal btn-sm" onclick="downloadWOExcel()">Download W.O. Excel</button>
+          <button type="button" class="btn purple btn-sm" onclick="releaseWorkOrderToERP()">Release to Production</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: COMPANY PROFILE & BRANDING -->
+  <div id="tab-branding" class="hide">
+    <div class="box">
+      <div class="box-head">
+        <h2>Brand Logos</h2>
+        <button type="button" class="btn purple btn-sm" onclick="openLogoManager()">Open Thermal Logo Manager</button>
+      </div>
+      <div class="logo-grid">
+        <div class="logo-card"><b>1. Left Header Logo</b><img id="prev-sg" class="logo-preview"></div>
+        <div class="logo-card"><b>2. Right Primary Logo</b><img id="prev-isi" class="logo-preview"></div>
+        <div class="logo-card"><b>3. Right Secondary Logo</b><img id="prev-amba" class="logo-preview"></div>
+      </div>
+    </div>
+
+    <div class="box">
+      <div class="box-head"><h2>Company &amp; Bank Details (Shown on PI &amp; Work Order PDFs)</h2></div>
+      <div class="row">
+        <div class="col"><label class="field-label">Company Name</label><input id="cfgCompName"></div>
+        <div class="col"><label class="field-label">GSTIN</label><input id="cfgGstin"></div>
+        <div class="col" style="max-width:130px;"><label class="field-label">HSN Code</label><input id="cfgHsn" value="700719"></div>
+        <div class="col"><label class="field-label">Email &amp; Phone</label><input id="cfgContact"></div>
+      </div>
+      <div class="row">
+        <div class="col"><label class="field-label">Address Line 1</label><input id="cfgAddr1"></div>
+        <div class="col"><label class="field-label">Address Line 2</label><input id="cfgAddr2"></div>
+      </div>
+      <div class="row">
+        <div class="col"><label class="field-label">Bank Name</label><input id="cfgBank"></div>
+        <div class="col"><label class="field-label">Account Number</label><input id="cfgAcc"></div>
+        <div class="col"><label class="field-label">IFSC Code</label><input id="cfgIfsc"></div>
+        <div class="col"><label class="field-label">Branch &amp; PIN</label><input id="cfgBranch"></div>
+        <div class="col"><label class="field-label">Authorized Signatory</label><input id="cfgSign"></div>
+      </div>
+      <label class="field-label">Default Terms &amp; Conditions</label>
+      <textarea id="cfgTerms" rows="4"></textarea>
+      <button type="button" class="btn green btn-sm" style="margin-top:8px;" onclick="saveCompanySettings()">Save Company Details</button>
+    </div>
+
+    <div class="box">
+      <div class="box-head">
+        <h2>Document Numbering Series</h2>
+        <span class="pill pill-blue" id="serialPreviewPill">PI: S1-1 | W.O.: S1-1</span>
+      </div>
+      <div class="row">
+        <div class="col" style="max-width:140px;"><label class="field-label">Current Series</label><input type="number" id="serSeriesNum" value="1" min="1" oninput="updateSerialPreview()"></div>
+        <div class="col" style="max-width:160px;"><label class="field-label">Max Per Series</label><input type="number" id="serMaxLimit" value="10000" min="100" oninput="updateSerialPreview()"></div>
+        <div class="col"><label class="field-label">Next Quotation No.</label><input type="number" id="serNextQt" value="1" min="1" oninput="updateSerialPreview()"></div>
+        <div class="col"><label class="field-label">Next PI Number</label><input type="number" id="serNextPi" value="1" min="1" oninput="updateSerialPreview()"></div>
+        <div class="col"><label class="field-label">Next W.O. Number</label><input type="number" id="serNextWo" value="1" min="1" oninput="updateSerialPreview()"></div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
+        <button type="button" class="btn green btn-sm" onclick="saveSerialSettings()">Save Series Rules</button>
+        <button type="button" class="btn blue btn-sm" onclick="applyNextAutoSerial('pi')">Generate Next PI/QT</button>
+        <button type="button" class="btn purple btn-sm" onclick="applyNextAutoSerial('wo')">Generate Next W.O.</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: CUSTOMERS -->
+  <div id="tab-parties" class="hide">
+    <div class="box">
+      <div class="box-head"><h2>Customer Master</h2></div>
+      <div class="row">
+        <div class="col"><label class="field-label">Customer Name *</label><input id="pName" placeholder="Customer Name"></div>
+        <div class="col"><label class="field-label">Destination / City</label><input id="pDest" placeholder="City"></div>
+        <div class="col"><label class="field-label">Phone / GSTIN</label><input id="pPhone" placeholder="Phone or GSTIN"></div>
+      </div>
+      <button type="button" class="btn green btn-sm" onclick="addParty()">Save Customer</button>
+      <div id="partyList" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- TAB 5: RATE MASTER -->
+  <div id="tab-rates" class="hide">
+    <div class="box">
+      <div class="box-head"><h2>Glass Rate Master (INR / SQM)</h2></div>
+      <div class="row">
+        <div class="col" style="flex:2;"><label class="field-label">Glass Specification *</label><input id="rName" placeholder="e.g., 12MM CLEAR TOUGHENED GLASS"></div>
+        <div class="col"><label class="field-label">Rate (INR/SQM) *</label><input type="number" id="rRate" placeholder="1300"></div>
+      </div>
+      <button type="button" class="btn green btn-sm" onclick="addRate()">Save Rate</button>
+      <div id="rateList" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- TAB 6: SAVED DOCUMENTS -->
+  <div id="tab-saved" class="hide">
+    <div class="box">
+      <div class="box-head"><h2>Saved Documents</h2></div>
+      <h4 style="margin:6px 0;">Proforma Invoices &amp; Quotations</h4>
+      <div id="savedPiList"></div>
+      <h4 style="margin:18px 0 6px;">Work Orders</h4>
+      <div id="savedWoList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- FULL-SCREEN AI ORDER SCANNER (OCR) -->
+<div class="wrap hide" id="ocrWorkspace">
+  <div class="box" style="border-top:4px solid #7c3aed;">
+    <div class="box-head">
+      <div>
+        <h2>AI Order Scanner (OCR)</h2>
+        <div style="font-size:12px; color:var(--muted);">Upload or capture an order slip to extract rows and send directly to PI or Work Order</div>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn blue btn-sm" onclick="toggleOcrDashboard()">Back to Office</button>
+        <a href="index.html" class="btn gray btn-sm">Dashboard</a>
+      </div>
+    </div>
+    <div class="row">
+      <div class="col" style="flex:2;"><label class="field-label">Upload / Capture Order Slip *</label><input type="file" id="ocrFileInput" accept="image/*" capture="environment" onchange="previewOcrImage(event)"></div>
+      <div class="col" style="max-width:220px; display:flex; align-items:end;"><button type="button" class="btn purple" style="width:100%;" onclick="runSmartOcrExtraction()">Extract Sizes (OCR)</button></div>
+    </div>
+    <div id="ocrPreviewBox" class="hide" style="margin:10px 0; text-align:center; background:var(--surface-2); padding:10px; border-radius:10px; border:1px dashed var(--border);">
+      <img id="ocrImgPrev" style="max-height:240px; max-width:100%; border-radius:8px; border:1px solid var(--border);">
+      <div id="ocrStatusMsg" style="margin-top:6px; font-weight:800; font-size:12.5px; color:var(--primary-light);">Ready to scan.</div>
+    </div>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px;">
+      <strong style="font-size:13.5px; color:var(--primary-light);">Extracted Rows</strong>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button type="button" class="btn blue btn-sm" onclick="addOcrManualRow()">Add Row</button>
+        <button type="button" class="btn green btn-sm" onclick="pushOcrToPI()">Send to PI Sheet</button>
+        <button type="button" class="btn orange btn-sm" onclick="pushOcrToWO()">Send to Work Order</button>
+      </div>
+    </div>
+    <div class="office-table-wrap">
+      <table style="min-width:760px;">
+        <thead><tr><th style="width:45px">S.No.</th><th>Glass Specification</th><th style="width:90px">H (mm)</th><th style="width:90px">W (mm)</th><th style="width:80px">H-Cross</th><th style="width:80px">W-Cross</th><th style="width:65px">Qty</th><th style="width:95px">Type</th><th style="width:45px">Action</th></tr></thead>
+        <tbody id="ocrBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script>
+const DEFAULT_RATES = [
+  { name: "4MM CLEAR TOUGHENED GLASS", rate: 620 },
+  { name: "5MM CLEAR TOUGHENED GLASS", rate: 750 },
+  { name: "6MM CLEAR TOUGHENED GLASS", rate: 890 },
+  { name: "8MM CLEAR TOUGHENED GLASS", rate: 1050 },
+  { name: "10MM CLEAR TOUGHENED GLASS", rate: 1180 },
+  { name: "12MM CLEAR TOUGHENED GLASS", rate: 1325 }
+];
+
+const PROCESS_LIST = [
+  "Cutting", "Rough Grinding", "Crystal Edge Polish",
+  "Special / Large Hole", "Beveling", "Holes",
+  "Flat Tempering", "Cutouts", "Washing",
+  "IGU", "Bend Tempering", "Lamination",
+  "Large Cutout", "Extra-Large Cutout"
+];
+
+let parties = [], rates = DEFAULT_RATES.slice(), savedPIs = [], savedWOs = [];
+let serialCfg = { series: 1, maxLimit: 10000, qt: 1, pi: 1, wo: 1 };
+let smartUnit = "mm", smartType = "BLOCK", activeSlotId = "smartH", touchKeypadOn = false;
+let ocrModeActive = false, ocrBase64Image = "";
+
+function money(n) { return "Rs. " + (Number(n) || 0).toFixed(2); }
+function renderOfficeLogoPreviews() {
+  var logos = window.companyLogos || {};
+  ["sg", "isi", "amba"].forEach(k => {
+    var img = $("prev-" + k);
+    if (!img) return;
+    if (logos[k]) { img.src = logos[k]; img.style.display = "block"; }
+    else { img.style.display = "none"; img.src = ""; }
+  });
+}
+
+function showTab(id, btn) {
+  ["smart","pi","wo","branding","parties","rates","saved"].forEach(k => $("tab-" + k).classList.toggle("hide", k !== id));
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+  if (id === "smart") { updateSmartTargetHeader(); renderSmartFeed(); setTimeout(() => focusSmartField("smartH"), 80); }
+  if (id === "parties") renderParties();
+  if (id === "rates") renderRates();
+  if (id === "saved") renderSavedLists();
+  if (id === "branding") { loadCompanySettingsToForm(); renderOfficeLogoPreviews(); }
+}
+
+function syncOfficeNode(node, val) {
+  try { if (window.CURRENT_COMPANY_ID) db.ref(companyPath("office/" + node)).set(val).catch(() => {}); } catch (e) {}
+}
+
+function loadCompanySettingsToForm() {
+  var p = window.COMPANY_PROFILE || {}, b = p.bank || {};
+  $("cfgCompName").value = p.name || "";
+  $("cfgGstin").value = p.gstin || "";
+  $("cfgHsn").value = p.hsn || "700719";
+  $("cfgContact").value = p.contact || "";
+  $("cfgAddr1").value = p.addressLine1 || "";
+  $("cfgAddr2").value = p.addressLine2 || "";
+  $("cfgBank").value = b.name || "";
+  $("cfgAcc").value = b.accountNo || "";
+  $("cfgIfsc").value = b.ifsc || "";
+  $("cfgBranch").value = b.branch || "";
+  $("cfgSign").value = p.signatory || "Authorized Signatory";
+  $("cfgTerms").value = p.terms || "";
+  if (!$("piTerms").value.trim() && p.terms) $("piTerms").value = p.terms;
+}
+
+function saveCompanySettings() {
+  var role = (window.currentUserProfile && window.currentUserProfile.role) || "";
+  if (role !== "admin" && role !== "hod" && !window.isSuperAdminUser) {
+    return showToast("Only company administrators can modify company profile details.", "error");
+  }
+  var patch = {
+    name: $("cfgCompName").value.trim() || window.COMPANY_PROFILE.name,
+    gstin: $("cfgGstin").value.trim(),
+    hsn: $("cfgHsn").value.trim() || "700719",
+    contact: $("cfgContact").value.trim(),
+    addressLine1: $("cfgAddr1").value.trim(),
+    addressLine2: $("cfgAddr2").value.trim(),
+    signatory: $("cfgSign").value.trim() || "Authorized Signatory",
+    terms: $("cfgTerms").value.trim(),
+    bank: {
+      name: $("cfgBank").value.trim(),
+      accountNo: $("cfgAcc").value.trim(),
+      ifsc: $("cfgIfsc").value.trim(),
+      branch: $("cfgBranch").value.trim()
+    }
+  };
+  db.ref(companyPath("profile")).update(patch).then(() => {
+    applyCompanyBranding(patch);
+    if (!$("piTerms").value.trim()) $("piTerms").value = patch.terms;
+    showToast("Company and bank details saved.", "success");
+  }).catch(err => showToast("Save error: " + err.message, "error"));
+}
+
+// ===== QUICK SIZE ENTRY =====
+function updateSmartTargetHeader() {
+  if ($("smartTargetLabel")) $("smartTargetLabel").innerText = `${$("docType").value} ${$("piNo").value || ""} • ${$("cName").value || "No Customer"}`;
+}
+function populateRateDatalist() {
+  if ($("rateSpecDatalist")) $("rateSpecDatalist").innerHTML = rates.map(r => `<option value="${sanitize(r.name)}">${sanitize(r.name)} (${r.rate}/SQM)</option>`).join("");
+}
+function toggleSmartUnit() {
+  smartUnit = smartUnit === "mm" ? "inch" : "mm";
+  var isInch = smartUnit === "inch";
+  $("unitToggleBtn").classList.toggle("inch-mode", isInch);
+  $("unitToggleBtn").innerText = isInch ? "UNIT: INCH (F2)" : "UNIT: MM (F2)";
+  $("lblSmartH").innerText = isInch ? "Height (INCH) *" : "Height (MM) *";
+  $("lblSmartW").innerText = isInch ? "Width (INCH) *" : "Width (MM) *";
+  $("lblSmartHC").innerText = isInch ? "H-Cross (IN)" : "H-Cross (Opt.)";
+  $("lblSmartWC").innerText = isInch ? "W-Cross (IN)" : "W-Cross (Opt.)";
+  $("inchFracRow").classList.toggle("hide", !isInch);
+  updateSmartLivePreview(); focusSmartField(activeSlotId || "smartH");
+}
+function toggleTouchKeypad() {
+  touchKeypadOn = !touchKeypadOn;
+  $("touchKeypadShell").classList.toggle("hide", !touchKeypadOn);
+  $("keypadToggleBtn").innerText = touchKeypadOn ? "Touch Numpad: ON" : "Touch Numpad: OFF";
+  ["smartH","smartW","smartHC","smartWC","smartQty"].forEach(id => { $(id).readOnly = touchKeypadOn; });
+  setActiveSlot(activeSlotId || "smartH");
+}
+function setActiveSlot(id) {
+  activeSlotId = id;
+  ["smartH","smartW","smartHC","smartWC","smartQty"].forEach(k => $(k).classList.toggle("active-slot", k === id));
+}
+function focusSmartField(id) {
+  setActiveSlot(id);
+  var el = $(id); if (el && !touchKeypadOn) { el.focus(); if (id === "smartQty") el.select(); }
+}
+function quickPickThickness(th) {
+  document.querySelectorAll(".smart-lock-bar .q-chip:not([id^='stType'])").forEach(b => b.classList.toggle("active", b.innerText.trim() === th));
+  var match = rates.find(r => r.name.toUpperCase().startsWith(th));
+  $("smartSpec").value = match ? match.name : `${th} CLEAR TOUGHENED GLASS`;
+  $("smartRate").value = match ? match.rate : 0;
+  updateSmartLivePreview(); focusSmartField("smartH");
+}
+function onSmartSpecInput() {
+  var match = rates.find(r => r.name.toUpperCase() === $("smartSpec").value.trim().toUpperCase());
+  if (match) $("smartRate").value = match.rate;
+  updateSmartLivePreview();
+}
+function setSmartType(tp) {
+  smartType = tp;
+  ["BLOCK","DRAWING","TEMPLATE"].forEach(k => $("stType" + k).classList.toggle("type-active", k === tp));
+  focusSmartField(activeSlotId || "smartH");
+}
+function handleSmartKey(ev, fieldId) {
+  var order = ["smartH", "smartW", "smartHC", "smartWC", "smartQty"], idx = order.indexOf(fieldId);
+  if (ev.key === "Enter" || ev.key === "ArrowRight") {
+    ev.preventDefault();
+    if (fieldId === "smartH" && !$("smartH").value.trim()) return;
+    if (fieldId === "smartW" && !$("smartW").value.trim()) return;
+    if (idx < order.length - 1) focusSmartField(order[idx + 1]);
+    else commitSmartEntry(false);
+  } else if (ev.key === "ArrowLeft" || (ev.key === "Backspace" && !$(fieldId).value)) {
+    if (idx > 0) { ev.preventDefault(); focusSmartField(order[idx - 1]); }
+  }
+}
+document.addEventListener("keydown", e => {
+  if ($("tab-smart").classList.contains("hide")) return;
+  if (e.key === "F2") { e.preventDefault(); toggleSmartUnit(); }
+  else if (e.altKey && e.key === "1") { e.preventDefault(); setSmartType("BLOCK"); }
+  else if (e.altKey && e.key === "2") { e.preventDefault(); setSmartType("DRAWING"); }
+  else if (e.altKey && e.key === "3") { e.preventDefault(); setSmartType("TEMPLATE"); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !["smartSpec","smartRate"].includes(document.activeElement.id)) {
+    e.preventDefault(); undoLastSmartEntry();
+  }
+});
+function kpAppend(ch) {
+  var el = $(activeSlotId || "smartH"); if (!el) return;
+  if (activeSlotId === "smartQty" && el.value === "1" && ch !== ".") el.value = ch;
+  else { if (ch.startsWith(".") && el.value.includes(".")) return; el.value += ch; }
+  updateSmartLivePreview();
+}
+function kpBackspace() {
+  var el = $(activeSlotId || "smartH"); if (!el) return;
+  if (el.value.length > 0) el.value = el.value.slice(0, -1); else kpPrevField();
+  updateSmartLivePreview();
+}
+function kpPrevField() {
+  var order = ["smartH","smartW","smartHC","smartWC","smartQty"], idx = order.indexOf(activeSlotId);
+  if (idx > 0) focusSmartField(order[idx - 1]);
+}
+function smartNextOrAdd() {
+  if (activeSlotId === "smartH") { if (!$("smartH").value.trim()) return showToast("Enter height first.", "warn"); focusSmartField("smartW"); }
+  else if (activeSlotId === "smartW") { if (!$("smartW").value.trim()) return showToast("Enter width first.", "warn"); focusSmartField("smartHC"); }
+  else if (activeSlotId === "smartHC") focusSmartField("smartWC");
+  else if (activeSlotId === "smartWC") focusSmartField("smartQty");
+  else commitSmartEntry(false);
+}
+function updateSmartLivePreview() {
+  var rawH = parseFloat($("smartH").value) || 0, rawW = parseFloat($("smartW").value) || 0;
+  var rawHC = parseFloat($("smartHC").value) || 0, rawWC = parseFloat($("smartWC").value) || 0;
+  var qty = Math.max(1, parseInt($("smartQty").value, 10) || 1), rate = parseFloat($("smartRate").value) || 0, allow = parseFloat($("chgAllow").value) || 0;
+  if (rawH <= 0 || rawW <= 0) {
+    $("smartConvPreview").innerText = smartUnit === "inch" ? "Inch mode active (auto-converts to mm)." : "Millimeter mode active.";
+    $("smartAmtPreview").innerText = "Rs. 0.00"; return;
+  }
+  var hMm = smartUnit === "inch" ? rawH * 25.4 : rawH, wMm = smartUnit === "inch" ? rawW * 25.4 : rawW;
+  var hcMm = rawHC > 0 ? (smartUnit === "inch" ? rawHC * 25.4 : rawHC) : 0, wcMm = rawWC > 0 ? (smartUnit === "inch" ? rawWC * 25.4 : rawWC) : 0;
+  var effH = Math.max(hMm, hcMm), effW = Math.max(wMm, wcMm);
+  var chgH = effH + allow, chgW = effW + allow, chgSqm = (chgH * chgW * qty) / 1000000;
+  $("smartConvPreview").innerHTML = `Actual: <b>${hMm.toFixed(1)} x ${wMm.toFixed(1)} mm</b> | Chargeable (+${allow}): <b>${chgH.toFixed(1)} x ${chgW.toFixed(1)}</b> | <b>${chgSqm.toFixed(3)} SQM</b>`;
+  $("smartAmtPreview").innerText = money(chgSqm * rate);
+}
+function commitSmartEntry(forceOne) {
+  var rawH = parseFloat($("smartH").value) || 0, rawW = parseFloat($("smartW").value) || 0;
+  var qty = parseInt($("smartQty").value, 10) || (forceOne ? 1 : 0); if (qty <= 0) qty = 1;
+  var spec = ($("smartSpec").value || "").trim().toUpperCase() || "12MM CLEAR TOUGHENED GLASS";
+  var rate = parseFloat($("smartRate").value) || 0;
+  if (rawH <= 0 || rawW <= 0) { showToast("Enter valid height and width.", "error"); focusSmartField(rawH <= 0 ? "smartH" : "smartW"); return; }
+  if (!rates.some(r => r.name.toUpperCase() === spec)) {
+    rates.push({ name: spec, rate: rate }); syncOfficeNode("rates", rates); populateRateDatalist();
+  }
+  var rawHC = parseFloat($("smartHC").value) || 0, rawWC = parseFloat($("smartWC").value) || 0;
+  var hMm = smartUnit === "inch" ? Number((rawH * 25.4).toFixed(2)) : rawH;
+  var wMm = smartUnit === "inch" ? Number((rawW * 25.4).toFixed(2)) : rawW;
+  var hcMm = rawHC > 0 ? Number((smartUnit === "inch" ? rawHC * 25.4 : rawHC).toFixed(1)) : "";
+  var wcMm = rawWC > 0 ? Number((smartUnit === "inch" ? rawWC * 25.4 : rawWC).toFixed(1)) : "";
+  var hIn = smartUnit === "inch" ? rawH : Number((rawH / 25.4).toFixed(3));
+  var wIn = smartUnit === "inch" ? rawW : Number((rawW / 25.4).toFixed(3));
+  addPiRow({ spec, hIn, wIn, h: hMm, w: wMm, hc: hcMm, wc: wcMm, qty, type: smartType, rate });
+  $("fastConsole").classList.add("flash-ok"); setTimeout(() => $("fastConsole").classList.remove("flash-ok"), 260);
+  $("smartH").value = ""; $("smartW").value = ""; $("smartHC").value = ""; $("smartWC").value = ""; $("smartQty").value = "1";
+  updateSmartLivePreview(); focusSmartField("smartH");
+}
+function undoLastSmartEntry() {
+  var tb = $("piBody"); if (!tb || !tb.lastElementChild) return showToast("Nothing to undo.", "info");
+  tb.lastElementChild.remove(); recalcPI(); focusSmartField("smartH");
+}
+function renderSmartFeed() {
+  var rows = Array.from(document.querySelectorAll("#piBody tr"));
+  if ($("tabPiCount")) $("tabPiCount").innerText = rows.length;
+  if ($("smartTotalsBar")) $("smartTotalsBar").innerText = `Total: ${$("sumQty").innerText} • ${$("sumChgSqm").innerText} • Grand Total: ${$("sumGrand").innerText}`;
+  var feed = $("smartLiveFeed"); if (!feed) return;
+  if (!rows.length) { feed.innerHTML = `<div style="padding:20px; text-align:center; color:var(--muted); font-weight:700;">No items added yet. Enter dimensions above to start.</div>`; return; }
+  feed.innerHTML = rows.map((tr, idx) => ({ tr, idx })).reverse().map(({ tr, idx }) => {
+    var hc = (tr.querySelector(".p-hc") && tr.querySelector(".p-hc").value.trim()) || "";
+    var wc = (tr.querySelector(".p-wc") && tr.querySelector(".p-wc").value.trim()) || "";
+    var crs = (hc || wc) ? `<span class="pill pill-orange" style="margin-left:4px;">Cross: ${hc || "-"}/${wc || "-"}</span>` : "";
+    return `<div class="feed-item">
+      <div><span class="pill pill-blue">#${idx + 1}</span> <b style="margin-left:4px;">${(parseFloat(tr.querySelector(".p-h").value) || 0).toFixed(1)} x ${(parseFloat(tr.querySelector(".p-w").value) || 0).toFixed(1)} mm</b> ${crs} <span class="pill pill-green" style="margin-left:4px;">Qty: ${tr.querySelector(".p-qty").value}</span> <span class="pill pill-purple">${tr.querySelector(".p-type").value}</span>
+      <div style="font-size:11.5px; color:var(--muted); margin-top:3px;">${sanitize(tr.querySelector(".p-spec").value)} &bull; ${tr.querySelector(".p-sqm").value} SQM &bull; Rs. ${tr.querySelector(".p-amt").value}</div></div>
+      <div style="display:flex; gap:5px;">
+        <button type="button" class="btn teal btn-sm" onclick="bumpPiRowQty(${idx},1)">+1</button>
+        <button type="button" class="btn red btn-sm" onclick="removePiRowByIdx(${idx})">Remove</button>
+      </div></div>`;
+  }).join("");
+}
+function bumpPiRowQty(idx, d) { var tr = document.querySelectorAll("#piBody tr")[idx]; if (tr) { var q = tr.querySelector(".p-qty"); q.value = Math.max(1, (parseInt(q.value, 10) || 1) + d); recalcPI(); } }
+function removePiRowByIdx(idx) { var tr = document.querySelectorAll("#piBody tr")[idx]; if (tr) { tr.remove(); recalcPI(); } }
+
+function numberToIndianWords(num) {
+  num = Math.round(Number(num) || 0); if (num === 0) return "Zero Rupees Only";
+  const a = ["","One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+  const b = ["","","Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+  const two = n => n < 20 ? a[n] : b[Math.floor(n/10)] + (n%10 ? " " + a[n%10] : "");
+  const three = n => (n >= 100 ? a[Math.floor(n/100)] + " Hundred " : "") + two(n % 100);
+  let res = "";
+  let cr = Math.floor(num / 10000000); num %= 10000000;
+  let lk = Math.floor(num / 100000); num %= 100000;
+  let th = Math.floor(num / 1000); num %= 1000;
+  if (cr) res += two(cr) + " Crore "; if (lk) res += two(lk) + " Lakh "; if (th) res += two(th) + " Thousand "; if (num) res += three(num);
+  return (res.trim() + " Rupees Only").replace(/\s+/g, " ");
+}
+
+function getSpecOptionsHtml(sel) {
+  let opts = rates.map(r => `<option value="${sanitize(r.name)}" data-rate="${r.rate}" ${sel === r.name ? "selected" : ""}>${sanitize(r.name)}</option>`).join("");
+  if (sel && !rates.some(r => r.name === sel)) opts = `<option value="${sanitize(sel)}" data-rate="0" selected>${sanitize(sel)}</option>` + opts;
+  return opts;
+}
+
+function addPiRow(d) {
+  const tr = document.createElement("tr"), lastRow = $("piBody").lastElementChild;
+  const defSpec = (d && d.spec) || (lastRow ? lastRow.querySelector(".p-spec").value : "12MM CLEAR TOUGHENED GLASS");
+  const rObj = rates.find(x => x.name === defSpec) || { rate: 0 };
+  const hIn = d && d.hIn !== undefined ? d.hIn : "", wIn = d && d.wIn !== undefined ? d.wIn : "";
+  const hMm = d && d.h !== undefined ? d.h : (hIn ? (hIn * 25.4).toFixed(2) : "");
+  const wMm = d && d.w !== undefined ? d.w : (wIn ? (wIn * 25.4).toFixed(2) : "");
+  const gType = (d && d.type) || "BLOCK";
+  tr.innerHTML = `<td class="p-sn">1</td><td><select class="p-spec" onchange="onSpecChange(this)">${getSpecOptionsHtml(defSpec)}</select></td>
+    <td><input type="number" step="0.001" class="p-hin inch-inp" value="${hIn}" oninput="syncFromInch(this,'pi')"></td>
+    <td><input type="number" step="0.001" class="p-win inch-inp" value="${wIn}" oninput="syncFromInch(this,'pi')"></td>
+    <td><input type="number" step="0.1" class="p-h" value="${hMm}" oninput="syncFromMm(this,'pi')"></td>
+    <td><input type="number" step="0.1" class="p-w" value="${wMm}" oninput="syncFromMm(this,'pi')"></td>
+    <td><input class="p-chgh chg-cell" readonly value="0"></td><td><input class="p-chgw chg-cell" readonly value="0"></td>
+    <td><input type="number" class="p-qty" value="${d ? d.qty : 1}" min="1" oninput="recalcPI()"></td>
+    <td><input class="p-sqm readonly-bg" readonly value="0.000"></td>
+    <td><input type="number" step="0.1" class="p-hc" value="${d && d.hc ? d.hc : ""}" oninput="recalcPI()"></td>
+    <td><input type="number" step="0.1" class="p-wc" value="${d && d.wc ? d.wc : ""}" oninput="recalcPI()"></td>
+    <td><select class="p-type"><option value="BLOCK" ${gType==="BLOCK"?"selected":""}>BLOCK</option><option value="DRAWING" ${gType==="DRAWING"?"selected":""}>DRAWING</option><option value="TEMPLATE" ${gType==="TEMPLATE"?"selected":""}>TEMPLATE</option></select></td>
+    <td><input type="number" class="p-rate" value="${d && d.rate !== undefined ? d.rate : rObj.rate}" min="0" oninput="recalcPI()"></td>
+    <td><input class="p-amt readonly-bg" readonly value="0.00"></td>
+    <td><button type="button" class="btn red btn-sm" style="padding:3px 7px;" onclick="this.closest('tr').remove(); recalcPI();">&times;</button></td>`;
+  $("piBody").appendChild(tr); recalcPI();
+}
+
+async function addNewSpecGroup() {
+  const nextSpec = await erpPrompt("Enter new glass specification:", "10MM CLEAR TOUGHENED GLASS", "Add Glass Group");
+  if (!nextSpec || !nextSpec.trim()) return;
+  const clean = nextSpec.trim().toUpperCase();
+  if (!rates.some(r => r.name === clean)) { rates.push({ name: clean, rate: 0 }); syncOfficeNode("rates", rates); populateRateDatalist(); }
+  addPiRow({ spec: clean, qty: 1, rate: (rates.find(r => r.name === clean) || { rate: 0 }).rate });
+}
+function onSpecChange(sel) { sel.closest("tr").querySelector(".p-rate").value = sel.options[sel.selectedIndex]?.getAttribute("data-rate") || 0; recalcPI(); }
+function syncFromInch(el, mode) {
+  const tr = el.closest("tr"), isH = el.classList.contains(mode === "pi" ? "p-hin" : "w-hin"), val = parseFloat(el.value);
+  tr.querySelector(mode === "pi" ? (isH ? ".p-h" : ".p-w") : (isH ? ".w-h" : ".w-w")).value = isNaN(val) ? "" : (val * 25.4).toFixed(2);
+  if (mode === "pi") recalcPI(); else recalcWO();
+}
+function syncFromMm(el, mode) {
+  const tr = el.closest("tr"), isH = el.classList.contains(mode === "pi" ? "p-h" : "w-h"), val = parseFloat(el.value);
+  tr.querySelector(mode === "pi" ? (isH ? ".p-hin" : ".p-win") : (isH ? ".w-hin" : ".w-win")).value = isNaN(val) ? "" : (val / 25.4).toFixed(3);
+  if (mode === "pi") recalcPI(); else recalcWO();
+}
+
+function recalcPI() {
+  const allow = parseFloat($("chgAllow").value) || 0;
+  $("piRuleBadge").innerText = `Chargeable = Actual + ${allow}mm`;
+  let totQ = 0, totActSqm = 0, totChgSqm = 0, basicAmt = 0, grpMap = {};
+  document.querySelectorAll("#piBody tr").forEach((tr, idx) => {
+    tr.querySelector(".p-sn").innerText = idx + 1;
+    const spec = tr.querySelector(".p-spec").value;
+    const h = parseFloat(tr.querySelector(".p-h").value) || 0, w = parseFloat(tr.querySelector(".p-w").value) || 0;
+    const hc = parseFloat(tr.querySelector(".p-hc").value) || 0, wc = parseFloat(tr.querySelector(".p-wc").value) || 0;
+    const q = parseInt(tr.querySelector(".p-qty").value, 10) || 0, rate = parseFloat(tr.querySelector(".p-rate").value) || 0;
+    const effH = Math.max(h, hc), effW = Math.max(w, wc);
+    const chgH = effH > 0 ? Number((effH + allow).toFixed(1)) : 0, chgW = effW > 0 ? Number((effW + allow).toFixed(1)) : 0;
+    const actSqm = Number(((effH * effW * q) / 1000000).toFixed(3)), chgSqm = Number(((chgH * chgW * q) / 1000000).toFixed(3));
+    const amt = Number((chgSqm * rate).toFixed(2));
+    tr.querySelector(".p-chgh").value = chgH ? chgH.toFixed(1) : "0";
+    tr.querySelector(".p-chgw").value = chgW ? chgW.toFixed(1) : "0";
+    tr.querySelector(".p-sqm").value = chgSqm.toFixed(3);
+    tr.querySelector(".p-amt").value = amt.toFixed(2);
+    totQ += q; totActSqm = Number((totActSqm + actSqm).toFixed(3)); totChgSqm = Number((totChgSqm + chgSqm).toFixed(3)); basicAmt = Number((basicAmt + amt).toFixed(2));
+    if (!grpMap[spec]) grpMap[spec] = { qty: 0, sqm: 0, amt: 0 };
+    grpMap[spec].qty += q; grpMap[spec].sqm = Number((grpMap[spec].sqm + chgSqm).toFixed(3)); grpMap[spec].amt = Number((grpMap[spec].amt + amt).toFixed(2));
+  });
+  $("piGroupSummary").innerHTML = Object.keys(grpMap).map(sp => `<span class="pill pill-blue">${sanitize(sp)}: ${grpMap[sp].qty} Pcs &bull; ${grpMap[sp].sqm.toFixed(3)} SQM &bull; ${money(grpMap[sp].amt)}</span>`).join("");
+  const adj = Number(((parseFloat($("piExtra").value) || 0) + (parseFloat($("piTransport").value) || 0) - (parseFloat($("piDiscount").value) || 0)).toFixed(2));
+  const taxable = Number(Math.max(0, basicAmt + adj).toFixed(2)), isIgst = $("piGstType").value === "igst";
+  const igst = isIgst ? Number((taxable * 0.18).toFixed(2)) : 0, cgst = isIgst ? 0 : Number((taxable * 0.09).toFixed(2)), sgst = isIgst ? 0 : Number((taxable * 0.09).toFixed(2));
+  const exactTotal = Number((taxable + igst + cgst + sgst).toFixed(2)), roundedGrand = Math.round(exactTotal), roundOff = Number((roundedGrand - exactTotal).toFixed(2));
+  $("rowIgst").classList.toggle("hide", !isIgst); $("rowCgst").classList.toggle("hide", isIgst); $("rowSgst").classList.toggle("hide", isIgst);
+  $("sumQty").innerText = totQ + " Pcs"; $("sumActSqm").innerText = totActSqm.toFixed(3) + " SQM"; $("sumChgSqm").innerText = totChgSqm.toFixed(3) + " SQM";
+  $("sumBasic").innerText = money(basicAmt); $("sumAdj").innerText = money(adj); $("sumTaxable").innerText = money(taxable);
+  $("sumIgst").innerText = money(igst); $("sumCgst").innerText = money(cgst); $("sumSgst").innerText = money(sgst);
+  $("sumRound").innerText = (roundOff >= 0 ? "+ " : "- ") + money(Math.abs(roundOff));
+  $("sumGrand").innerText = money(roundedGrand); $("sumWords").innerText = "In Words: " + numberToIndianWords(roundedGrand);
+  renderSmartFeed();
+}
+
+function collectPI() {
+  const items = Array.from(document.querySelectorAll("#piBody tr")).map((tr, i) => ({
+    sn: i + 1, spec: tr.querySelector(".p-spec").value, hIn: parseFloat(tr.querySelector(".p-hin").value) || 0, wIn: parseFloat(tr.querySelector(".p-win").value) || 0,
+    h: parseFloat(tr.querySelector(".p-h").value) || 0, w: parseFloat(tr.querySelector(".p-w").value) || 0, chgH: parseFloat(tr.querySelector(".p-chgh").value) || 0, chgW: parseFloat(tr.querySelector(".p-chgw").value) || 0,
+    qty: parseInt(tr.querySelector(".p-qty").value, 10) || 0, sqm: parseFloat(tr.querySelector(".p-sqm").value) || 0, hc: tr.querySelector(".p-hc").value.trim(), wc: tr.querySelector(".p-wc").value.trim(),
+    type: tr.querySelector(".p-type").value, rate: parseFloat(tr.querySelector(".p-rate").value) || 0, amt: parseFloat(tr.querySelector(".p-amt").value) || 0
+  }));
+  return {
+    docType: $("docType").value, piNo: $("piNo").value.trim(), date: $("piDate").value, allow: parseFloat($("chgAllow").value) || 0, gstType: $("piGstType").value,
+    customer: $("cName").value.trim(), dest: $("cDest").value.trim(), phone: $("cPhone").value.trim(),
+    extra: parseFloat($("piExtra").value) || 0, transport: parseFloat($("piTransport").value) || 0, discount: parseFloat($("piDiscount").value) || 0,
+    terms: $("piTerms").value, grandText: $("sumGrand").innerText, totQtyText: $("sumQty").innerText, totSqmText: $("sumChgSqm").innerText, items
+  };
+}
+function saveCurrentPI() {
+  const pi = collectPI(); if (!pi.customer) return showToast("Customer name is required.", "error");
+  if (!pi.piNo) applyNextAutoSerial("pi"); pi.piNo = $("piNo").value.trim();
+  const idx = savedPIs.findIndex(x => x.piNo === pi.piNo);
+  if (idx >= 0) savedPIs[idx] = pi; else savedPIs.unshift(pi);
+  syncOfficeNode("pis", savedPIs); if (idx < 0) bumpSerialAfterSave("pi");
+  showToast(`${pi.docType} ${pi.piNo} saved.`, "success");
+}
+function resetPIForm() {
+  applyNextAutoSerial("pi"); $("cName").value = ""; $("cDest").value = ""; $("cPhone").value = "";
+  $("piExtra").value = 0; $("piTransport").value = 0; $("piDiscount").value = 0; $("piBody").innerHTML = "";
+  recalcPI(); updateSmartTargetHeader();
+}
+function convertPIToWorkOrder() {
+  const pi = collectPI(); if (!pi.items.length) return showToast("Add at least one item first.", "error");
+  if (!$("woNo").value.trim()) applyNextAutoSerial("wo");
+  $("woPiNo").value = pi.piNo; $("woCust").value = pi.customer; $("woDest").value = pi.dest;
+  $("woOrderDate").value = pi.date || getLocalDate(); $("woIssueDate").value = getLocalDate(); $("woDispDate").value = getLocalDate(6);
+  $("woBody").innerHTML = "";
+  pi.items.forEach(it => addWoRow({ sn: it.sn, spec: it.spec, qty: it.qty, hIn: it.hIn || "", wIn: it.wIn || "", h: it.h, w: it.w, hc: it.hc || "", wc: it.wc || "", type: it.type, remarks: "" }));
+  showTab("wo", $("tabBtnWo")); showToast("Converted to Work Order.", "success");
+}
+
+function initProcessChecklist() {
+  const defaults = ["Cutting", "Crystal Edge Polish", "Flat Tempering", "Washing"];
+  $("processChecklist").innerHTML = PROCESS_LIST.map(p => {
+    const chk = defaults.includes(p);
+    return `<label class="proc-item ${chk ? "checked" : ""}" onclick="this.classList.toggle('checked', this.querySelector('input').checked)"><input type="checkbox" class="wo-proc" value="${sanitize(p)}" ${chk ? "checked" : ""}> ${sanitize(p)}</label>`;
+  }).join("");
+}
+function addWoRow(d) {
+  const tr = document.createElement("tr"), lastRow = $("woBody").lastElementChild;
+  const defSpec = (d && d.spec) || (lastRow ? lastRow.querySelector(".w-spec").value : "12MM CLEAR TOUGHENED GLASS");
+  const gType = (d && d.type) || "BLOCK";
+  tr.innerHTML = `<td><input class="w-sn" value="${d ? sanitize(d.sn) : ($("woBody").children.length + 1)}" style="width:40px; font-weight:800; color:#dc2626;"></td>
+    <td><select class="w-spec">${getSpecOptionsHtml(defSpec)}</select></td>
+    <td><input type="number" class="w-qty" value="${d ? d.qty : 1}" min="1" oninput="recalcWO()"></td>
+    <td><input type="number" step="0.001" class="w-hin inch-inp" value="${d && d.hIn ? d.hIn : ""}" oninput="syncFromInch(this,'wo')"></td>
+    <td><input type="number" step="0.001" class="w-win inch-inp" value="${d && d.wIn ? d.wIn : ""}" oninput="syncFromInch(this,'wo')"></td>
+    <td><input type="number" step="0.1" class="w-h" value="${d ? d.h : ""}" oninput="syncFromMm(this,'wo')"></td>
+    <td><input type="number" step="0.1" class="w-w" value="${d ? d.w : ""}" oninput="syncFromMm(this,'wo')"></td>
+    <td><input class="w-sqm readonly-bg" readonly value="0.000"></td>
+    <td><input type="number" step="0.1" class="w-hc" value="${d && d.hc ? d.hc : ""}"></td>
+    <td><input type="number" step="0.1" class="w-wc" value="${d && d.wc ? d.wc : ""}"></td>
+    <td><select class="w-type"><option value="BLOCK" ${gType==="BLOCK"?"selected":""}>BLOCK</option><option value="DRAWING" ${gType==="DRAWING"?"selected":""}>DRAWING</option><option value="TEMPLATE" ${gType==="TEMPLATE"?"selected":""}>TEMPLATE</option></select></td>
+    <td><input class="w-rem" value="${d ? sanitize(d.remarks || "") : ""}" placeholder="Notes"></td>
+    <td><button type="button" class="btn red btn-sm" style="padding:3px 7px;" onclick="this.closest('tr').remove(); recalcWO();">&times;</button></td>`;
+  $("woBody").appendChild(tr); recalcWO();
+}
+function recalcWO() {
+  let totQ = 0, totS = 0;
+  document.querySelectorAll("#woBody tr").forEach(tr => {
+    const q = parseInt(tr.querySelector(".w-qty").value, 10) || 0, h = parseFloat(tr.querySelector(".w-h").value) || 0, w = parseFloat(tr.querySelector(".w-w").value) || 0;
+    const sqm = (h * w * q) / 1000000; tr.querySelector(".w-sqm").value = sqm.toFixed(3); totQ += q; totS += sqm;
+  });
+  $("woTotQty").innerText = totQ; $("woTotSqm").innerText = totS.toFixed(3); $("woTotLoads").innerText = totS > 0 ? (totS / EFFECTIVE_BED_AREA).toFixed(1) : "0.0";
+}
+function collectWO() {
+  return {
+    woNo: $("woNo").value.trim(), piNo: $("woPiNo").value.trim(), customer: $("woCust").value.trim(), dest: $("woDest").value.trim(),
+    orderDate: $("woOrderDate").value, issueDate: $("woIssueDate").value, dispDate: $("woDispDate").value,
+    processes: Array.from(document.querySelectorAll(".wo-proc:checked")).map(x => x.value),
+    totQty: $("woTotQty").innerText, totSqm: $("woTotSqm").innerText,
+    items: Array.from(document.querySelectorAll("#woBody tr")).map(tr => ({
+      sn: tr.querySelector(".w-sn").value, spec: tr.querySelector(".w-spec").value, qty: parseInt(tr.querySelector(".w-qty").value, 10) || 0,
+      hIn: parseFloat(tr.querySelector(".w-hin").value) || 0, wIn: parseFloat(tr.querySelector(".w-win").value) || 0,
+      h: parseFloat(tr.querySelector(".w-h").value) || 0, w: parseFloat(tr.querySelector(".w-w").value) || 0,
+      sqm: parseFloat(tr.querySelector(".w-sqm").value) || 0, hc: tr.querySelector(".w-hc").value.trim(), wc: tr.querySelector(".w-wc").value.trim(),
+      type: tr.querySelector(".w-type").value, remarks: tr.querySelector(".w-rem").value.trim()
+    }))
+  };
+}
+function saveCurrentWO() {
+  const wo = collectWO(); if (!wo.woNo) return showToast("W.O. No. is required.", "error");
+  const idx = savedWOs.findIndex(x => x.woNo === wo.woNo);
+  if (idx >= 0) savedWOs[idx] = wo; else savedWOs.unshift(wo);
+  syncOfficeNode("wos", savedWOs); if (idx < 0) bumpSerialAfterSave("wo");
+  showToast(`Work Order ${wo.woNo} saved.`, "success");
+}
+
+function drawBrandedHeaderPDF(doc, docTitle, rightLines, hideContact) {
+  const p = window.COMPANY_PROFILE || {}, logos = window.companyLogos || {}, pW = doc.internal.pageSize.getWidth();
+  doc.setFillColor(11, 37, 69); doc.rect(0, 0, pW, 30, "F");
+  doc.setFillColor(14, 165, 233); doc.rect(0, 30, pW, 1.5, "F");
+  let leftTextX = 14;
+  try {
+    if (logos.sg) { const pr = doc.getImageProperties(logos.sg), h = 11, w = Math.min(24, h * (pr.width / pr.height)); doc.setFillColor(255,255,255); doc.roundedRect(12, 4, w + 3, h + 2, 1.5, 1.5, "F"); doc.addImage(logos.sg, "PNG", 13.5, 5, w, h); leftTextX = 14 + w + 5; }
+    let rc = pW - 12;
+    if (logos.amba) { const pr = doc.getImageProperties(logos.amba), h = 10, w = Math.min(18, h * (pr.width / pr.height)); rc -= (w + 3); doc.setFillColor(255,255,255); doc.roundedRect(rc, 4, w + 3, h + 2, 1.5, 1.5, "F"); doc.addImage(logos.amba, "PNG", rc + 1.5, 5, w, h); rc -= 2; }
+    if (logos.isi) { const pr = doc.getImageProperties(logos.isi), h = 10, w = Math.min(16, h * (pr.width / pr.height)); rc -= (w + 3); doc.setFillColor(255,255,255); doc.roundedRect(rc, 4, w + 3, h + 2, 1.5, 1.5, "F"); doc.addImage(logos.isi, "PNG", rc + 1.5, 5, w, h); }
+  } catch (e) {}
+  doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(15.5); doc.text(String(p.name || "GLASS ERP").toUpperCase(), leftTextX, 10.5);
+  doc.setFont("helvetica","normal"); doc.setFontSize(7.5); doc.setTextColor(219,234,254);
+  if (p.addressLine1) doc.text(p.addressLine1, leftTextX, 15.5);
+  doc.text([p.addressLine2, p.gstin ? ("GSTIN: " + p.gstin) : ""].filter(Boolean).join("   |   "), leftTextX, 20.5);
+  if (!hideContact && p.contact) doc.text(p.contact, leftTextX, 25.5);
+  doc.setFillColor(241, 245, 249); doc.rect(12, 34, pW - 24, 9, "F"); doc.setDrawColor(203, 213, 225); doc.rect(12, 34, pW - 24, 9, "S");
+  doc.setTextColor(11, 37, 69); doc.setFont("helvetica","bold"); doc.setFontSize(11); doc.text(docTitle, 16, 40);
+  doc.setFontSize(8.5); doc.text(rightLines || "", pW - 16, 40, { align: "right" });
+  return 47;
+}
+
+function downloadPIPDF() {
+  const pi = collectPI(); if (!pi.items.length) return showToast("Add at least one item first.", "error");
+  const p = window.COMPANY_PROFILE || {}, b = p.bank || {}, doc = new window.jspdf.jsPDF("p", "mm", "a4");
+  let y = drawBrandedHeaderPDF(doc, pi.docType, `PI No.: ${pi.piNo}   |   Date: ${pi.date}   |   HSN: ${p.hsn || "700719"}`, false);
+  doc.setFont("helvetica","bold"); doc.setFontSize(10); doc.setTextColor(0, 0, 0); doc.text("TO: " + (pi.customer || "-"), 14, y + 2.5);
+  doc.setFontSize(8.5); doc.text(`Destination: ${pi.dest || "-"}   |   Contact / GSTIN: ${pi.phone || "-"}`, 14, y + 7.5);
+  const groups = {}; pi.items.forEach(it => { if (!groups[it.spec]) groups[it.spec] = []; groups[it.spec].push(it); });
+  const body = [];
+  Object.keys(groups).forEach(sp => {
+    body.push([{ content: sp, colSpan: 12, styles: { fillColor: [219, 234, 254], fontStyle: "bold", fontSize: 9, textColor: [11, 37, 69], halign: "center" } }]);
+    let sQ = 0, sSqm = 0, sAmt = 0;
+    groups[sp].forEach(it => { sQ += it.qty; sSqm = Number((sSqm + it.sqm).toFixed(3)); sAmt = Number((sAmt + it.amt).toFixed(2)); body.push([it.sn, it.h.toFixed(1), it.w.toFixed(1), it.hc ? Number(it.hc).toFixed(1) : "-", it.wc ? Number(it.wc).toFixed(1) : "-", it.chgH.toFixed(1), it.chgW.toFixed(1), it.qty, it.sqm.toFixed(3), it.type, it.rate.toFixed(2), it.amt.toFixed(2)]); });
+    body.push([{ content: "SUB TOTAL", colSpan: 7, styles: { fontStyle: "bold", halign: "right", fillColor: [226, 232, 240] } }, { content: sQ, styles: { fontStyle: "bold", fillColor: [226, 232, 240] } }, { content: sSqm.toFixed(3), styles: { fontStyle: "bold", fillColor: [226, 232, 240] } }, { content: "", colSpan: 2, styles: { fillColor: [226, 232, 240] } }, { content: sAmt.toFixed(2), styles: { fontStyle: "bold", halign: "right", fillColor: [226, 232, 240] } }]);
+  });
+  doc.autoTable({ startY: y + 11, head: [["S.No.", "H(mm)", "W(mm)", "H-Crs", "W-Crs", `Chg H(+${pi.allow})`, `Chg W(+${pi.allow})`, "Qty", "SQM", "Type", "Rate", "Amount"]], body, theme: "grid", headStyles: { fillColor: [11, 37, 69], textColor: [255, 255, 255], fontSize: 7.8, halign: "center" }, styles: { fontSize: 8, textColor: [0, 0, 0], halign: "center", cellPadding: 1.9 }, columnStyles: { 11: { halign: "right", fontStyle: "bold" } } });
+  let fy = doc.lastAutoTable.finalY + 6; if (fy > 200) { doc.addPage(); fy = 18; }
+  doc.setFont("helvetica","bold"); doc.setFontSize(8.8);
+  doc.text(`Total Qty: ${pi.totQtyText}   |   Chargeable Area: ${pi.totSqmText}`, 14, fy);
+  doc.text("Basic Glass Amount: " + $("sumBasic").innerText, 196, fy, { align: "right" }); fy += 4.8;
+  if (pi.extra > 0) { doc.text("Extra Charges: Rs. " + pi.extra.toFixed(2), 196, fy, { align: "right" }); fy += 4.6; }
+  if (pi.transport > 0) { doc.text("Transport / Packing: Rs. " + pi.transport.toFixed(2), 196, fy, { align: "right" }); fy += 4.6; }
+  if (pi.discount > 0) { doc.text("Discount: - Rs. " + pi.discount.toFixed(2), 196, fy, { align: "right" }); fy += 4.6; }
+  doc.text("Taxable Total: " + $("sumTaxable").innerText, 196, fy, { align: "right" }); fy += 4.8;
+  doc.text(pi.gstType === "igst" ? ("IGST 18%: " + $("sumIgst").innerText) : ("CGST 9%: " + $("sumCgst").innerText + "  |  SGST 9%: " + $("sumSgst").innerText), 196, fy, { align: "right" }); fy += 4.8;
+  doc.text("Round Off: " + $("sumRound").innerText, 196, fy, { align: "right" }); fy += 5.8;
+  doc.setFontSize(11); doc.text("GRAND TOTAL: " + pi.grandText, 196, fy, { align: "right" });
+  doc.setFontSize(8); doc.text($("sumWords").innerText, 14, fy);
+  fy += 7; doc.line(14, fy, 196, fy); fy += 5;
+  doc.setFontSize(8.6); doc.text("Terms & Conditions:", 14, fy); doc.text("Bank Details:", 128, fy);
+  doc.setFont("helvetica","normal"); doc.setFontSize(7.6); doc.text(doc.splitTextToSize(pi.terms || "", 108), 14, fy + 4.8);
+  let by = fy + 4.8;
+  [p.name || "", b.name ? ("Bank: " + b.name) : "", b.accountNo ? ("A/C No.: " + b.accountNo) : "", b.ifsc ? ("IFSC: " + b.ifsc) : "", b.branch ? ("Branch: " + b.branch) : ""].filter(Boolean).forEach(line => { doc.text(line, 128, by); by += 4.4; });
+  let sy = Math.max(fy + 38, by + 10); if (sy > 280) { doc.addPage(); sy = 30; }
+  doc.setFont("helvetica","bold"); doc.setFontSize(9); doc.text("For " + (p.name || ""), 14, sy); doc.text(p.signatory || "Authorized Signatory", 14, sy + 9);
+  doc.save(`${getCompanyFilePrefix()}_${pi.docType.replace(/\s+/g, "_")}_${sanitizeKey(pi.piNo || "draft")}.pdf`);
+  showToast("PI PDF downloaded.", "success");
+}
+
+function downloadWOPDF() {
+  const wo = collectWO(); if (!wo.woNo) return showToast("Enter W.O. No. first.", "error");
+  const doc = new window.jspdf.jsPDF("p", "mm", "a4");
+  let y = drawBrandedHeaderPDF(doc, "WORK ORDER", `W.O. No.: ${wo.woNo}   |   PI No.: ${wo.piNo || "-"}`, !($("woShowContact").checked));
+  doc.autoTable({ startY: y, body: [["Customer", wo.customer || "-", "Order Date", wo.orderDate || "-"], ["Destination", wo.dest || "-", "Issue Date", wo.issueDate || "-"], ["Processes", (wo.processes || []).join(", ") || "-", "Dispatch Date", wo.dispDate || "-"]], theme: "grid", styles: { fontSize: 8.5, fontStyle: "bold", textColor: [0, 0, 0] }, columnStyles: { 0: { fillColor: [226, 232, 240], cellWidth: 32 }, 2: { fillColor: [226, 232, 240], cellWidth: 30 } } });
+  const groups = {}; wo.items.forEach(it => { if (!groups[it.spec]) groups[it.spec] = []; groups[it.spec].push(it); });
+  let curY = doc.lastAutoTable.finalY + 6;
+  Object.keys(groups).forEach(sp => {
+    const body = []; let sQ = 0, sSqm = 0;
+    groups[sp].forEach(it => { sQ += it.qty; sSqm = Number((sSqm + it.sqm).toFixed(3)); body.push([it.sn, it.qty, it.h.toFixed(1), it.w.toFixed(1), it.hc || "-", it.wc || "-", it.sqm.toFixed(3), it.type, it.remarks || "-"]); });
+    body.push([{ content: "SUB TOTAL", styles: { fillColor: [226, 232, 240], fontStyle: "bold" } }, { content: sQ, styles: { fillColor: [226, 232, 240], fontStyle: "bold" } }, { content: "", colSpan: 4, styles: { fillColor: [226, 232, 240] } }, { content: sSqm.toFixed(3), styles: { fillColor: [226, 232, 240], fontStyle: "bold" } }, { content: "", colSpan: 2, styles: { fillColor: [226, 232, 240] } }]);
+    if (curY > 250) { doc.addPage(); curY = 18; }
+    doc.setFont("helvetica","bold"); doc.setFontSize(9.5); doc.text(sp, 14, curY + 3);
+    doc.autoTable({ startY: curY + 5, head: [["S.No.", "Qty", "H (mm)", "W (mm)", "H-Cross", "W-Cross", "SQM", "Type", "Remarks"]], body, theme: "grid", headStyles: { fillColor: [11, 37, 69], halign: "center", fontSize: 8.2 }, styles: { fontSize: 8.2, halign: "center", textColor: [0, 0, 0] } });
+    curY = doc.lastAutoTable.finalY + 6;
+  });
+  doc.setFont("helvetica","bold"); doc.setFontSize(10); doc.text(`GRAND TOTAL: ${wo.totQty} Pcs   |   ${wo.totSqm} SQM`, 14, curY + 4);
+  doc.save(`${getCompanyFilePrefix()}_WorkOrder_${sanitizeKey(wo.woNo)}.pdf`);
+  showToast("Work Order PDF downloaded.", "success");
+}
+
+function downloadPIExcel() {
+  const pi = collectPI(), p = window.COMPANY_PROFILE || {};
+  const wsData = [[p.name || ""], [pi.docType, "PI No.: " + pi.piNo, "Date: " + pi.date, "Customer: " + pi.customer], [], ["S.No.", "Glass Specification", "H (mm)", "W (mm)", "H-Cross", "W-Cross", "Chg H", "Chg W", "Qty", "SQM", "Type", "Rate", "Amount"]];
+  pi.items.forEach(it => wsData.push([it.sn, it.spec, it.h, it.w, it.hc || "-", it.wc || "-", it.chgH, it.chgW, it.qty, it.sqm, it.type, it.rate, it.amt]));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(wsData), "PI");
+  XLSX.writeFile(wb, `${getCompanyFilePrefix()}_PI_${sanitizeKey(pi.piNo || "draft")}.xlsx`);
+  showToast("PI Excel downloaded.", "success");
+}
+function downloadWOExcel() {
+  const wo = collectWO(), p = window.COMPANY_PROFILE || {};
+  const wsData = [[p.name || ""], ["WORK ORDER", "W.O. No.: " + wo.woNo, "PI No.: " + wo.piNo, "Customer: " + wo.customer], [], ["S.No.", "Glass Specification", "Qty", "H (mm)", "W (mm)", "H-Cross", "W-Cross", "SQM", "Type", "Remarks"]];
+  wo.items.forEach(it => wsData.push([it.sn, it.spec, it.qty, it.h, it.w, it.hc || "-", it.wc || "-", it.sqm, it.type, it.remarks]));
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(wsData), "WorkOrder");
+  XLSX.writeFile(wb, `${getCompanyFilePrefix()}_WO_${sanitizeKey(wo.woNo || "draft")}.xlsx`);
+  showToast("Work Order Excel downloaded.", "success");
+}
+
+function addParty() {
+  const name = $("pName").value.trim().toUpperCase(); if (!name) return showToast("Customer name required.", "error");
+  parties.push({ name, dest: $("pDest").value.trim(), phone: $("pPhone").value.trim() });
+  syncOfficeNode("parties", parties); $("pName").value = ""; $("pDest").value = ""; $("pPhone").value = "";
+  renderParties(); populatePartyPicker(); showToast("Customer saved.", "success");
+}
+function renderParties() {
+  $("partyList").innerHTML = parties.map((p, i) => `<div class="list-card"><div><b>${sanitize(p.name)}</b><br><small style="color:var(--muted);">${sanitize(p.dest || "-")} | ${sanitize(p.phone || "-")}</small></div><button type="button" class="btn red btn-sm" onclick="parties.splice(${i},1); syncOfficeNode('parties',parties); renderParties(); populatePartyPicker();">Remove</button></div>`).join("") || "<p style='color:var(--muted); font-size:13px;'>No customers saved yet.</p>";
+}
+function populatePartyPicker() { $("partyPicker").innerHTML = `<option value="">-- Select Customer --</option>` + parties.map((p, i) => `<option value="${i}">${sanitize(p.name)}</option>`).join(""); }
+function pickParty(i) { if (i === "") return; const p = parties[i]; $("cName").value = p.name; $("cDest").value = p.dest || ""; $("cPhone").value = p.phone || ""; updateSmartTargetHeader(); }
+
+function addRate() {
+  const name = $("rName").value.trim().toUpperCase(), rate = parseFloat($("rRate").value) || 0;
+  if (!name || rate <= 0) return showToast("Enter glass specification and rate.", "error");
+  const idx = rates.findIndex(x => x.name === name); if (idx >= 0) rates[idx].rate = rate; else rates.push({ name, rate });
+  syncOfficeNode("rates", rates); populateRateDatalist(); $("rName").value = ""; $("rRate").value = ""; renderRates(); showToast("Rate saved.", "success");
+}
+function renderRates() {
+  $("rateList").innerHTML = rates.map((r, i) => `<div class="list-card"><div><b>${sanitize(r.name)}</b> &mdash; Rs. ${r.rate} / SQM</div><button type="button" class="btn red btn-sm" onclick="rates.splice(${i},1); syncOfficeNode('rates',rates); populateRateDatalist(); renderRates();">Remove</button></div>`).join("");
+}
+
+function renderSavedLists() {
+  $("savedPiList").innerHTML = savedPIs.map((p, i) => `<div class="list-card"><div><b>${sanitize(p.docType)} ${sanitize(p.piNo)}</b> &mdash; ${sanitize(p.customer)}<br><small style="color:var(--muted);">${sanitize(p.date)} | ${sanitize(p.totQtyText)} | ${sanitize(p.totSqmText)} | <b>${sanitize(p.grandText)}</b></small></div><div style="display:flex; gap:6px;"><button type="button" class="btn blue btn-sm" onclick="loadPI(${i})">Open</button><button type="button" class="btn red btn-sm" onclick="savedPIs.splice(${i},1); syncOfficeNode('pis',savedPIs); renderSavedLists();">Delete</button></div></div>`).join("") || "<p style='color:var(--muted); font-size:13px;'>No saved PI documents.</p>";
+  $("savedWoList").innerHTML = savedWOs.map((w, i) => `<div class="list-card" style="border-left-color:#16a34a;"><div><b>W.O. ${sanitize(w.woNo)}</b> (PI: ${sanitize(w.piNo)}) &mdash; ${sanitize(w.customer)}<br><small style="color:var(--muted);">${sanitize(w.orderDate)} | ${sanitize(w.totQty)} Pcs | ${sanitize(w.totSqm)} SQM</small></div><div style="display:flex; gap:6px;"><button type="button" class="btn green btn-sm" onclick="loadWO(${i})">Open</button><button type="button" class="btn red btn-sm" onclick="savedWOs.splice(${i},1); syncOfficeNode('wos',savedWOs); renderSavedLists();">Delete</button></div></div>`).join("") || "<p style='color:var(--muted); font-size:13px;'>No saved work orders.</p>";
+}
+function loadPI(i) {
+  const p = savedPIs[i]; $("docType").value = p.docType; $("piNo").value = p.piNo; $("piDate").value = p.date; $("chgAllow").value = p.allow; $("piGstType").value = p.gstType;
+  $("cName").value = p.customer; $("cDest").value = p.dest; $("cPhone").value = p.phone; $("piExtra").value = p.extra; $("piTransport").value = p.transport; $("piDiscount").value = p.discount; $("piTerms").value = p.terms;
+  $("piBody").innerHTML = ""; (p.items || []).forEach(it => addPiRow(it)); updateSmartTargetHeader(); showTab("pi", $("tabBtnPi"));
+}
+function loadWO(i) {
+  const w = savedWOs[i]; $("woNo").value = w.woNo; $("woPiNo").value = w.piNo; $("woCust").value = w.customer; $("woDest").value = w.dest; $("woOrderDate").value = w.orderDate; $("woIssueDate").value = w.issueDate; $("woDispDate").value = w.dispDate;
+  document.querySelectorAll(".wo-proc").forEach(cb => { cb.checked = (w.processes || []).includes(cb.value); cb.closest(".proc-item").classList.toggle("checked", cb.checked); });
+  $("woBody").innerHTML = ""; (w.items || []).forEach(it => addWoRow(it)); showTab("wo", $("tabBtnWo"));
+}
+
+function loadSerialSettingsToForm() {
+  if (!$("serSeriesNum")) return;
+  $("serSeriesNum").value = serialCfg.series || 1; $("serMaxLimit").value = serialCfg.maxLimit || 10000;
+  $("serNextQt").value = serialCfg.qt || 1; $("serNextPi").value = serialCfg.pi || 1; $("serNextWo").value = serialCfg.wo || 1;
+  updateSerialPreview();
+}
+function updateSerialPreview() { $("serialPreviewPill").innerText = `PI: S${$("serSeriesNum").value || 1}-${$("serNextPi").value || 1}  |  W.O.: S${$("serSeriesNum").value || 1}-${$("serNextWo").value || 1}`; }
+function saveSerialSettings() {
+  serialCfg = { series: Math.max(1, parseInt($("serSeriesNum").value, 10) || 1), maxLimit: Math.max(100, parseInt($("serMaxLimit").value, 10) || 10000), qt: Math.max(1, parseInt($("serNextQt").value, 10) || 1), pi: Math.max(1, parseInt($("serNextPi").value, 10) || 1), wo: Math.max(1, parseInt($("serNextWo").value, 10) || 1) };
+  syncOfficeNode("serial_v2", serialCfg); updateSerialPreview(); showToast("Document numbering rules saved.", "success");
+}
+function applyNextAutoSerial(target) {
+  const s = serialCfg.series || 1;
+  if (target === "pi") {
+    const isQt = $("docType").value === "QUOTATION";
+    $("piNo").value = isQt ? `QT-S${s}-${serialCfg.qt}` : `S${s}-${serialCfg.pi}`;
+    updateSmartTargetHeader();
+  } else $("woNo").value = `S${s}-${serialCfg.wo}`;
+}
+function bumpSerialAfterSave(target) {
+  const lim = serialCfg.maxLimit || 10000;
+  if (target === "pi") { if ($("docType").value === "QUOTATION") { serialCfg.qt++; if (serialCfg.qt > lim) { serialCfg.series++; serialCfg.qt = 1; } } else { serialCfg.pi++; if (serialCfg.pi > lim) { serialCfg.series++; serialCfg.pi = 1; } } }
+  else { serialCfg.wo++; if (serialCfg.wo > lim) { serialCfg.series++; serialCfg.wo = 1; } }
+  syncOfficeNode("serial_v2", serialCfg); loadSerialSettingsToForm();
+}
+
+async function releaseWorkOrderToERP() {
+  const wo = collectWO(); if (!wo.woNo || !wo.items.length) return showToast("Enter W.O. No. and items first.", "error");
+  saveCurrentWO();
+  const dbKey = sanitizeKey(wo.woNo);
+  const existing = (await db.ref(companyPath("workorders/" + dbKey)).once("value")).val();
+  if (existing && !(await erpConfirm(`W.O. ${wo.woNo} already exists in production. Overwrite master items?`, "Confirm Release"))) return;
+  const erpItems = wo.items.map(it => {
+    const q = parseInt(it.qty, 10) || 1, h = parseFloat(it.h) || 0, w = parseFloat(it.w) || 0;
+    return { sn: String(it.sn || ""), type: (it.type || "BLOCK").toUpperCase(), spec: (it.spec || "GENERAL GLASS").toUpperCase(), h, w, hc: it.hc || "", wc: it.wc || "", qty: q, sqm: ((h * w * q) / 1000000).toFixed(3), prod: 0, pend: q };
+  });
+  const totalQty = erpItems.reduce((s, x) => s + x.qty, 0), totalSqm = erpItems.reduce((s, x) => s + parseFloat(x.sqm), 0).toFixed(3);
+  await db.ref(companyPath("workorders/" + dbKey)).set({
+    woNo: wo.woNo, customer: wo.customer || "", poNo: wo.piNo || "", destination: wo.dest || "",
+    date: wo.orderDate || getLocalDate(), issueDate: wo.issueDate || getLocalDate(), dispatchDate: wo.dispDate || "",
+    processes: wo.processes || [], items: erpItems, totalQty, totalSqm, produced: 0, pending: totalQty, status: "Pending", source: "office", lastUpdated: Date.now()
+  });
+  showToast(`Work Order ${wo.woNo} released to production.`, "success");
+}
+
+function toggleOcrDashboard() {
+  ocrModeActive = !ocrModeActive;
+  $("officeWorkspace").classList.toggle("hide", ocrModeActive);
+  $("ocrWorkspace").classList.toggle("hide", !ocrModeActive);
+  $("ocrSwitchBtn").innerText = ocrModeActive ? "Back to Office" : "Scan Order (OCR)";
+  if (ocrModeActive && !$("ocrBody").children.length) addOcrManualRow();
+}
+function previewOcrImage(ev) {
+  const file = ev.target.files[0]; if (!file) return;
+  const r = new FileReader();
+  r.onload = e => { ocrBase64Image = e.target.result; $("ocrImgPrev").src = ocrBase64Image; $("ocrPreviewBox").classList.remove("hide"); $("ocrStatusMsg").innerText = "Image ready. Click Extract Sizes (OCR)."; };
+  r.readAsDataURL(file);
+}
+function addOcrManualRow(d) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td class="o-sn">${$("ocrBody").children.length + 1}</td><td><input class="o-spec" value="${sanitize(d && d.spec ? d.spec : "12MM CLEAR TOUGHENED GLASS")}"></td>
+    <td><input type="number" step="0.1" class="o-h" value="${d && d.h ? d.h : ""}"></td><td><input type="number" step="0.1" class="o-w" value="${d && d.w ? d.w : ""}"></td>
+    <td><input type="number" step="0.1" class="o-hc" value="${d && d.hc ? d.hc : ""}"></td><td><input type="number" step="0.1" class="o-wc" value="${d && d.wc ? d.wc : ""}"></td>
+    <td><input type="number" class="o-q" value="${d && d.qty ? d.qty : 1}" min="1"></td>
+    <td><select class="o-tp"><option value="BLOCK">BLOCK</option><option value="DRAWING">DRAWING</option><option value="TEMPLATE">TEMPLATE</option></select></td>
+    <td><button type="button" class="btn red btn-sm" style="padding:3px 7px;" onclick="this.closest('tr').remove();">&times;</button></td>`;
+  $("ocrBody").appendChild(tr);
+}
+async function runSmartOcrExtraction() {
+  if (!ocrBase64Image) return showToast("Upload or capture an order slip image first.", "error");
+  $("ocrStatusMsg").innerText = "Extracting rows via secure OCR proxy...";
+  try {
+    const base64Data = ocrBase64Image.split(",")[1], mimeType = ocrBase64Image.split(";")[0].split(":")[1] || "image/jpeg";
+    const text = await callAiOcrProxy({ contents: [{ parts: [{ text: 'Extract all glass order sizes from this image. Return ONLY a JSON array of objects with keys: spec (string), h (number mm), w (number mm), hc (number or ""), wc (number or ""), qty (integer), type ("BLOCK"|"DRAWING"|"TEMPLATE").' }, { inline_data: { mime_type: mimeType, data: base64Data } }] }] }, 0);
+    const items = safeParseJsonArray(text);
+    if (!items.length) throw new Error("No rows detected.");
+    $("ocrBody").innerHTML = ""; items.forEach(it => addOcrManualRow(it));
+    $("ocrStatusMsg").innerText = `Extracted ${items.length} rows.`; showToast(`Extracted ${items.length} rows.`, "success");
+  } catch (e) { $("ocrStatusMsg").innerText = "OCR error: " + e.message; showToast(e.message, "error"); }
+}
+function collectOcrRows() {
+  const out = [];
+  document.querySelectorAll("#ocrBody tr").forEach(tr => {
+    const h = parseFloat(tr.querySelector(".o-h").value) || 0, w = parseFloat(tr.querySelector(".o-w").value) || 0;
+    if (h > 0 && w > 0) out.push({ spec: (tr.querySelector(".o-spec").value || "12MM CLEAR TOUGHENED GLASS").trim().toUpperCase(), h, w, hc: tr.querySelector(".o-hc").value.trim(), wc: tr.querySelector(".o-wc").value.trim(), qty: Math.max(1, parseInt(tr.querySelector(".o-q").value, 10) || 1), type: tr.querySelector(".o-tp").value });
+  });
+  return out;
+}
+function pushOcrToPI() {
+  const rows = collectOcrRows(); if (!rows.length) return showToast("No valid rows to send.", "warn");
+  rows.forEach(r => { const m = rates.find(x => x.name === r.spec); addPiRow({ spec: r.spec, h: r.h, w: r.w, hIn: Number((r.h/25.4).toFixed(3)), wIn: Number((r.w/25.4).toFixed(3)), hc: r.hc, wc: r.wc, qty: r.qty, type: r.type, rate: m ? m.rate : 0 }); });
+  toggleOcrDashboard(); showTab("pi", $("tabBtnPi")); showToast(`Added ${rows.length} rows to PI Sheet.`, "success");
+}
+function pushOcrToWO() {
+  const rows = collectOcrRows(); if (!rows.length) return showToast("No valid rows to send.", "warn");
+  rows.forEach(r => addWoRow({ spec: r.spec, h: r.h, w: r.w, hIn: Number((r.h/25.4).toFixed(3)), wIn: Number((r.w/25.4).toFixed(3)), hc: r.hc, wc: r.wc, qty: r.qty, type: r.type, remarks: "OCR" }));
+  toggleOcrDashboard(); showTab("wo", $("tabBtnWo")); showToast(`Added ${rows.length} rows to Work Order.`, "success");
+}
+
+initAppShell({
+  pageId: "office",
+  onReady: async (user, ud, profile) => {
+    if (profile.officeEnabled === false) { showToast("Office module is disabled for your plan.", "error"); window.location.replace("index.html"); return; }
+    const today = getLocalDate();
+    $("piDate").value = today; $("woOrderDate").value = today; $("woIssueDate").value = today; $("woDispDate").value = getLocalDate(6);
+    initProcessChecklist(); loadCompanySettingsToForm();
+    var snap = await db.ref(companyPath("office")).once("value"), o = snap.val() || {};
+    if (o.serial_v2) serialCfg = Object.assign(serialCfg, o.serial_v2);
+    if (Array.isArray(o.parties)) parties = o.parties;
+    if (Array.isArray(o.rates) && o.rates.length) rates = o.rates;
+    if (Array.isArray(o.pis)) savedPIs = o.pis;
+    if (Array.isArray(o.wos)) savedWOs = o.wos;
+    loadSerialSettingsToForm(); populatePartyPicker(); populateRateDatalist();
+    applyNextAutoSerial("pi"); applyNextAutoSerial("wo");
+    updateSmartTargetHeader(); renderSmartFeed(); renderOfficeLogoPreviews();
+    if (window.innerWidth <= 768) toggleTouchKeypad(); else setTimeout(() => focusSmartField("smartH"), 120);
+  }
+});
+</script>
+</body>
+</html>

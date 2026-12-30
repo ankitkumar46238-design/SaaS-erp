@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<title>Completed History • GlassERP</title>
+</head>
+<body>
+<div class="wrap">
+    <div class="box">
+        <div class="page-hero">
+            <div><h2>Completed &amp; Dispatched History</h2><div class="subtitle">Review finished orders and open any record to reprint stickers</div></div>
+            <select id="histRange" onchange="renderHistory()" style="width:auto; padding:7px 12px; margin:0;">
+                <option value="7">Last 7 Days</option><option value="15" selected>Last 15 Days</option><option value="30">Last 30 Days</option><option value="9999">All Time</option>
+            </select>
+        </div>
+        <input id="histSearch" placeholder="Filter by W.O. No. or Customer..." oninput="renderHistory()" style="margin-bottom:10px;">
+        <div id="historyList">Loading...</div>
+    </div>
+</div>
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script>
+function renderHistory() {
+    var days = parseInt($("histRange").value, 10) || 15, q = ($("histSearch").value || "").trim().toLowerCase(), cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days); var list = [];
+    Object.keys(window.liveStatsData).forEach(k => {
+        var d = window.liveStatsData[k]; if (!d) return;
+        if (d.status === "Completed" || d.status === "Dispatched") {
+            if (days < 9000 && d.date && new Date(d.date) < cutoff) return;
+            if (!q || (d.woNo || "").toLowerCase().includes(q) || (d.customer || "").toLowerCase().includes(q)) list.push(d);
+        }
+    });
+    list.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+    $("historyList").innerHTML = list.map(d => `<div class="card" style="border-left-color:${d.status === "Dispatched" ? "#0891b2" : "#16a34a"};" onclick="window.location.href='index.html?wo=${encodeURIComponent(d.woNo)}'">
+        <div><b style="font-size:15px; color:var(--primary-light);">W.O. ${sanitize(d.woNo)}</b> &mdash; ${sanitize(d.customer || "N/A")}<div style="font-size:12.5px; color:var(--muted); margin-top:3px;">Date: ${d.date || "-"} &bull; Qty: <b>${d.totalQty} Pcs</b> &bull; Area: <b>${d.totalSqm} SQM</b></div></div>
+        <span class="pill ${d.status === "Dispatched" ? "pill-blue" : "pill-green"}">${sanitize(d.status)}</span>
+    </div>`).join("") || "<div style='padding:24px; text-align:center; color:var(--muted); font-weight:700;'>No completed orders found in this period.</div>";
+}
+initAppShell({ pageId: "history", onOrdersUpdate: renderHistory });
+</script>
+</body>
+</html>

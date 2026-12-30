@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<title>Production &amp; Dispatch • GlassERP</title>
+</head>
+<body>
+<div class="wrap">
+    <div class="box">
+        <div class="page-hero">
+            <div><h2>Production &amp; Dispatch</h2><div class="subtitle">Monitor daily output and mark completed work orders as dispatched</div></div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="date" id="dashDate" style="width:auto; padding:7px 10px; margin:0;" onchange="loadDashboard()">
+                <button type="button" class="green btn-sm" style="margin:0;" onclick="shareWhatsApp()">Share WhatsApp Summary</button>
+            </div>
+        </div>
+        <div class="kpi-grid">
+            <div class="kpi-card" style="--kpi-color:#2563eb;"><div class="kpi-label">Produced Qty</div><div class="kpi-val" id="dashProdQty">0</div></div>
+            <div class="kpi-card" style="--kpi-color:#16a34a;"><div class="kpi-label">Produced SQM</div><div class="kpi-val" id="dashProdSqm">0.000</div></div>
+            <div class="kpi-card" style="--kpi-color:#ea580c;"><div class="kpi-label">Est. Loads</div><div class="kpi-val" id="dashProdLoads">0.0</div></div>
+            <div class="kpi-card" style="--kpi-color:#0891b2;"><div class="kpi-label">Ready to Dispatch</div><div class="kpi-val" id="dashReadyCount">0</div></div>
+        </div>
+        <h3 style="margin:18px 0 8px; font-size:16px;">Ready for Dispatch (Completed)</h3>
+        <div id="dispatchList">Loading...</div>
+    </div>
+</div>
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script>
+async function loadDashboard() {
+    if (!$("dashDate").value) $("dashDate").value = getLocalDate();
+    var viewDate = $("dashDate").value;
+    $("dispatchList").innerHTML = "<div style='padding:15px; text-align:center;'>Loading records...</div>";
+    const [prodSnap, allWOs] = await Promise.all([db.ref(deptPath("daily_production/" + viewDate)).once("value"), fetchMergedWorkOrders()]);
+    const daily = prodSnap.val() || {};
+    var dQ = 0, dS = 0;
+    Object.keys(daily).forEach(woKey => {
+        let entry = daily[woKey]; dQ += parseInt(entry.qty, 10) || 0;
+        let s = parseFloat(entry.sTotal) || 0;
+        if (s === 0 && entry.itemDetails && allWOs[woKey]) {
+            let logs = Array.isArray(entry.itemDetails) ? entry.itemDetails : Object.values(entry.itemDetails);
+            let items = Array.isArray(allWOs[woKey].items) ? allWOs[woKey].items : Object.values(allWOs[woKey].items || {});
+            logs.forEach(l => { let it = items.find((x, i) => (l.idx !== undefined ? i === l.idx : String(x.sn).trim() === String(l.sn).trim())); if (it) s += ((parseFloat(it.h) || 0) * (parseFloat(it.w) || 0) * (parseInt(l.qToday, 10) || 0)) / 1000000; });
+        }
+        dS += s;
+    });
+    $("dashProdQty").innerText = dQ; $("dashProdSqm").innerText = dS.toFixed(3); $("dashProdLoads").innerText = dS > 0 ? (dS / EFFECTIVE_BED_AREA).toFixed(1) : "0.0";
+    var html = "", readyCount = 0;
+    Object.keys(allWOs).forEach(key => {
+        var d = allWOs[key];
+        if (d && d.status === "Completed") {
+            readyCount++;
+            html += `<div class="card" style="border-left-color:#0891b2; cursor:default;">
+                <div onclick="window.location.href='index.html?wo=${encodeURIComponent(d.woNo)}'" style="cursor:pointer; flex:1;">
+                    <b style="font-size:15px; color:var(--primary-light);">W.O. ${sanitize(d.woNo)}</b>
+                    <div style="color:var(--muted); font-size:13px;">${sanitize(d.customer || "N/A")} &bull; Date: ${d.date || "-"}</div>
+                    <span class="pill pill-blue" style="margin-top:5px;">Total: ${d.totalQty} Pcs &bull; ${d.totalSqm} SQM</span>
+                </div>
+                <button type="button" class="teal btn-sm" onclick="markDispatched('${escapeJsArg(key)}','${escapeJsArg(d.woNo)}')">Mark Dispatched</button>
+            </div>`;
+        }
+    });
+    $("dashReadyCount").innerText = readyCount;
+    $("dispatchList").innerHTML = html || "<div style='padding:22px; text-align:center; color:var(--muted); font-weight:700;'>No completed orders awaiting dispatch.</div>";
+}
+async function markDispatched(woKey, woNo) {
+    if (!(await erpConfirm(`Mark W.O. ${woNo} as dispatched (${getActiveDept().shortName})?`, "Dispatch Order"))) return;
+    var stPath = isMasterDept() ? companyPath("workorders/" + woKey + "/status") : (deptProgressPath(woKey) + "/status");
+    db.ref(stPath).set("Dispatched").then(() => { showToast(`W.O. ${woNo} marked dispatched.`, "success"); loadDashboard(); });
+}
+function shareWhatsApp() {
+    var d = $("dashDate").value || getLocalDate();
+    var comp = (window.COMPANY_PROFILE && window.COMPANY_PROFILE.name) || "GlassERP";
+    var user = (window.currentUserProfile && window.currentUserProfile.name) || "Operations";
+    var msg = `*${comp} — ${getActiveDept().shortName.toUpperCase()} SUMMARY*\nDate: ${d}\nProduced Qty: ${$("dashProdQty").innerText} Pcs\nProduced SQM: ${$("dashProdSqm").innerText} SQM\nEst. Loads: ${$("dashProdLoads").innerText}\n_Reported by: ${user}_`;
+    window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
+}
+initAppShell({ pageId: "dispatch", onReady: () => { $("dashDate").value = getLocalDate(); loadDashboard(); } });
+</script>
+</body>
+</html>

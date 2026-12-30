@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<title>Archived Orders • GlassERP</title>
+</head>
+<body>
+<div class="wrap">
+    <div class="box" id="archivePinGate" style="max-width:400px; margin:35px auto; text-align:center; border-top:5px solid #7c3aed;">
+        <h3 style="margin:0 0 6px; color:var(--purple);">Archive Access Verification</h3>
+        <p style="font-size:13px; color:var(--muted); margin:0 0 18px;">Enter the 4-digit archive PIN to view historical records.</p>
+        <input type="password" id="archivePinInput" placeholder="----" maxlength="4" style="text-align:center; font-size:26px; letter-spacing:12px; width:190px; margin:0 auto 16px;" autocomplete="off" onkeydown="if(event.key==='Enter') verifyArchivePin()">
+        <div style="display:flex; gap:10px;">
+            <button type="button" class="gray" onclick="smartGoBack()">Back</button>
+            <button type="button" class="purple" onclick="verifyArchivePin()">Unlock Archive</button>
+        </div>
+    </div>
+
+    <div class="box hide" id="archiveContent">
+        <div class="page-hero">
+            <div><h2>Archived Orders</h2><div class="subtitle">Completed and dispatched records moved from the active workspace</div></div>
+            <span class="pill pill-purple">Archive Unlocked</span>
+        </div>
+        <div class="row">
+            <div class="col" style="flex:3;"><input id="archiveSearchTxt" placeholder="Search archived W.O. No. or Customer..." onkeydown="if(event.key==='Enter') searchArchivedDatabase()"></div>
+            <div class="col"><button type="button" class="purple" onclick="searchArchivedDatabase()">Search</button></div>
+        </div>
+        <div id="archiveResults" style="margin-top:14px;"></div>
+    </div>
+</div>
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script>
+function verifyArchivePin() {
+    var entered = $("archivePinInput").value.trim();
+    db.ref(companyPath("settings/archivePin")).once("value").then(snap => {
+        if (entered === String(snap.val() || "2026")) {
+            $("archivePinGate").classList.add("hide"); $("archiveContent").classList.remove("hide"); showToast("Archive unlocked.", "success");
+        } else { showToast("Invalid archive PIN.", "error"); $("archivePinInput").value = ""; $("archivePinInput").focus(); }
+    });
+}
+function searchArchivedDatabase() {
+    var val = $("archiveSearchTxt").value.trim().toLowerCase(), res = $("archiveResults");
+    if (!val) return showToast("Enter a search query.", "warn");
+    res.innerHTML = "Searching...";
+    db.ref(deptPath("archived_workorders")).once("value").then(s => {
+        var html = "";
+        s.forEach(c => {
+            var d = c.val();
+            if ((d.woNo || "").toLowerCase().includes(val) || (d.customer || "").toLowerCase().includes(val)) {
+                html += `<div class="card" style="border-left-color:#7c3aed;" onclick="window.location.href='index.html?archive=${encodeURIComponent(c.key)}'"><div><b>W.O. ${sanitize(d.woNo)}</b><br><small style="color:var(--muted);">${sanitize(d.customer || "N/A")} &bull; Date: ${d.date || "-"} &bull; Qty: ${d.totalQty}</small></div><span class="pill pill-purple">Open</span></div>`;
+            }
+        });
+        res.innerHTML = html || "<div style='color:#dc2626; padding:14px; font-weight:700;'>No matching archived records found.</div>";
+    });
+}
+initAppShell({ pageId: "archive", onReady: () => { $("archivePinInput").focus(); } });
+</script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<title>Admin Panel • GlassERP</title>
+</head>
+<body>
+<div class="wrap">
+    <div class="box" id="adminAccessDenied" style="max-width:440px; margin:35px auto; text-align:center; border-top:5px solid #dc2626; display:none;">
+        <h3 style="margin:0 0 8px;">Administrator Access Required</h3>
+        <p style="font-size:13px; color:var(--muted); margin:0 0 16px;">Only accounts with the <b>Admin</b> role can manage company users and security settings.</p>
+        <button type="button" class="gray" onclick="smartGoBack()">Back to Dashboard</button>
+    </div>
+
+    <div class="box hide" id="adminPinGate" style="max-width:400px; margin:35px auto; text-align:center; border-top:5px solid #dc2626;">
+        <h3 style="margin:0 0 6px;">Administrator Security</h3>
+        <p style="font-size:13px; color:var(--muted); margin:0 0 18px;">Enter your 4-digit Admin PIN to unlock company controls.</p>
+        <input type="password" id="adminPinInput" placeholder="----" maxlength="4" style="text-align:center; font-size:26px; letter-spacing:12px; width:190px; margin:0 auto 16px;" autocomplete="off" onkeydown="if(event.key==='Enter') verifyAdminPin()">
+        <div style="display:flex; gap:10px;">
+            <button type="button" class="gray" onclick="smartGoBack()">Back</button>
+            <button type="button" class="blue" id="btnVerifyAdminPin" onclick="verifyAdminPin()">Unlock</button>
+        </div>
+    </div>
+
+    <div class="box hide" id="adminContent">
+        <div class="page-hero">
+            <div><h2>Admin Control Center</h2><div class="subtitle">Manage company staff, roles, department access, security PINs &amp; archiving</div></div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="dark btn-sm" onclick="changeAdminPin()">Change Admin PIN</button>
+                <button type="button" class="purple btn-sm" onclick="changeArchivePin()">Change Archive PIN</button>
+                <button type="button" class="orange btn-sm" onclick="autoArchiveOldOrders()">Auto-Archive (30d+)</button>
+            </div>
+        </div>
+
+        <div style="background:var(--surface-2); border:1px solid var(--border); border-radius:14px; padding:14px 16px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+                <h4 style="margin:0 0 4px; font-size:14px;">AI OCR Settings</h4>
+                <p style="font-size:12px; color:var(--muted); margin:0;">API keys are stored securely on the server proxy (Netlify Environment Variables). No keys are exposed to client browsers.</p>
+            </div>
+            <span class="pill pill-green" id="companyCodeBadge">Company Code: -</span>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h3 style="margin:0; font-size:16px;">Company Staff &amp; Pending Requests</h3>
+            <span class="pill pill-blue" id="userCounterBadge">Total Users: 0</span>
+        </div>
+        <div id="adminUserList" style="display:flex; flex-direction:column; gap:10px;"></div>
+    </div>
+</div>
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script>
+function verifyAdminPin() {
+    var inp = $("adminPinInput").value.trim(), btn = $("btnVerifyAdminPin");
+    btn.innerText = "Verifying..."; btn.disabled = true;
+    db.ref(companyPath("settings/adminPin")).once("value").then(snap => {
+        btn.innerText = "Unlock"; btn.disabled = false;
+        if (inp === String(snap.val() || "1234")) {
+            $("adminPinGate").classList.add("hide"); $("adminContent").classList.remove("hide");
+            if ($("companyCodeBadge")) $("companyCodeBadge").innerText = "Company Code: " + ((window.COMPANY_PROFILE && window.COMPANY_PROFILE.code) || "-");
+            loadAdminUsers(); showToast("Admin Panel unlocked.", "success");
+        } else { showToast("Invalid Admin PIN.", "error"); $("adminPinInput").value = ""; $("adminPinInput").focus(); }
+    });
+}
+async function changeAdminPin() {
+    var np = await erpPrompt("Enter new 4-digit Admin PIN:", "", "Change Admin PIN", "password");
+    if (np === null) return;
+    if (np.trim().length !== 4 || isNaN(np.trim())) return showToast("Enter a 4-digit numeric PIN.", "error");
+    db.ref(companyPath("settings/adminPin")).set(np.trim()).then(() => showToast("Admin PIN updated.", "success"));
+}
+async function changeArchivePin() {
+    var np = await erpPrompt("Enter new 4-digit Archive PIN:", "", "Change Archive PIN", "password");
+    if (np === null) return;
+    if (np.trim().length !== 4 || isNaN(np.trim())) return showToast("Enter a 4-digit numeric PIN.", "error");
+    db.ref(companyPath("settings/archivePin")).set(np.trim()).then(() => showToast("Archive PIN updated.", "success"));
+}
+async function autoArchiveOldOrders() {
+    if (!isMasterDept()) return showToast("Run Auto-Archive from the master Tempering department.", "warn");
+    if (!(await erpConfirm("Move all completed/dispatched orders older than 30 days to Archive?", "Auto-Archive Orders"))) return;
+    var cutoff = new Date(); cutoff.setDate(cutoff.getDate() - 30); var moved = 0;
+    db.ref(companyPath("workorders")).once("value").then(async snap => {
+        let updates = {};
+        snap.forEach(c => {
+            let d = c.val();
+            if ((d.status === "Completed" || d.status === "Dispatched") && d.date && new Date(d.date) < cutoff) {
+                updates[companyPath("archived_workorders/" + c.key)] = d;
+                updates[companyPath("workorders/" + c.key)] = null;
+                moved++;
+            }
+        });
+        if (!moved) return showToast("No completed orders older than 30 days found.", "info");
+        await db.ref().update(updates); showToast(`${moved} order(s) moved to Archive.`, "success");
+    });
+}
+function loadAdminUsers() {
+    $("adminUserList").innerHTML = "Loading users...";
+    db.ref("users").orderByChild("companyId").equalTo(window.CURRENT_COMPANY_ID).once("value").then(snap => {
+        var html = "", count = 0;
+        snap.forEach(c => {
+            var uid = c.key, d = c.val(); count++;
+            var col = d.status === "approved" ? "#16a34a" : (d.status === "pending" ? "#ea580c" : "#dc2626");
+            var uDept = getUserAllowedDept(d), uRole = (d.role === "admin" || d.role === "hod") ? "admin" : "staff";
+            var deptBadge = uDept === "both" ? `<span class="pill pill-purple" style="font-size:10px;">All Depts</span>` : (uDept === "cutting" ? `<span class="pill pill-green" style="font-size:10px;">Cutting Only</span>` : `<span class="pill pill-blue" style="font-size:10px;">Tempering Only</span>`);
+            html += `<div style="background:var(--surface-2); border:1px solid var(--border); border-left:5px solid ${col}; border-radius:12px; padding:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <div><b>${sanitize(d.name)}</b> ${deptBadge} ${uRole === "admin" ? `<span class="pill pill-purple" style="font-size:10px;">Admin</span>` : ""}<br><small style="color:var(--muted);">${sanitize(d.email)}</small></div>
+                    <b style="color:${col};">${sanitize((d.status || "").toUpperCase())}</b>
+                </div>
+                <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center;">
+                    <select onchange="changeUserRole('${escapeJsArg(uid)}', this.value)" style="width:auto; min-width:130px; margin:0; padding:6px 10px; font-size:12px;">
+                        <option value="staff" ${uRole === "staff" ? "selected" : ""}>Role: Staff</option>
+                        <option value="admin" ${uRole === "admin" ? "selected" : ""}>Role: Admin</option>
+                    </select>
+                    <select onchange="changeUserDepartment('${escapeJsArg(uid)}', this.value)" style="width:auto; min-width:165px; margin:0; padding:6px 10px; font-size:12px;">
+                        <option value="tempering" ${uDept === "tempering" ? "selected" : ""}>Tempering Only</option>
+                        <option value="cutting" ${uDept === "cutting" ? "selected" : ""}>Cutting Only</option>
+                        <option value="both" ${uDept === "both" ? "selected" : ""}>All Departments</option>
+                    </select>
+                    ${d.status !== "approved" ? `<button type="button" class="green btn-sm" onclick="changeUserStatus('${escapeJsArg(uid)}','approved')">Approve</button>` : `<button type="button" class="orange btn-sm" onclick="changeUserStatus('${escapeJsArg(uid)}','pending')">Suspend</button>`}
+                    <button type="button" class="red btn-sm" onclick="deleteUserAccount('${escapeJsArg(uid)}','${escapeJsArg(d.name)}')">Delete</button>
+                </div>
+            </div>`;
+        });
+        $("userCounterBadge").innerText = "Total Users: " + count;
+        $("adminUserList").innerHTML = html || "<div style='color:var(--muted);'>No users found for this company.</div>";
+    }).catch(err => { $("adminUserList").innerHTML = `<div style="color:#dc2626;">Error loading users: ${sanitize(err.message)}</div>`; });
+}
+async function changeUserStatus(uid, st) { if (await erpConfirm(`Set user status to "${st}"?`, "Update Status")) db.ref("users/" + uid + "/status").set(st).then(loadAdminUsers); }
+function changeUserDepartment(uid, val) { db.ref("users/" + uid + "/department").set(val).then(() => { showToast("Department access updated.", "success"); loadAdminUsers(); }); }
+function changeUserRole(uid, role) { db.ref("users/" + uid + "/role").set(role).then(() => { showToast("User role updated.", "success"); loadAdminUsers(); }); }
+async function deleteUserAccount(uid, name) { if (await erpConfirm(`Permanently delete user "${name}"?`, "Delete User")) db.ref("users/" + uid).remove().then(() => { showToast("User deleted.", "info"); loadAdminUsers(); }); }
+
+initAppShell({
+    pageId: "admin",
+    onReady: (user, ud) => {
+        var isAdmin = ud && (ud.role === "admin" || ud.role === "hod");
+        if (!isAdmin && !window.isSuperAdminUser) { $("adminAccessDenied").style.display = "block"; return; }
+        $("adminPinGate").classList.remove("hide"); $("adminPinInput").focus();
+    }
+});
+</script>
+</body>
+</html>

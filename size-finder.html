@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<title>Glass Size Finder • GlassERP</title>
+</head>
+<body>
+<div class="wrap">
+    <div class="box" id="finderView">
+        <div class="page-hero"><div><h2>Glass Size Finder</h2><div class="subtitle">Match pending items within &plusmn;3 mm tolerance (including rotated dimensions)</div></div></div>
+        <div class="ocr-box">
+            <div class="row">
+                <div class="col"><label class="field-label">Height (mm) *</label><input type="number" id="ssH" placeholder="e.g., 1200"></div>
+                <div class="col"><label class="field-label">Width (mm) *</label><input type="number" id="ssW" placeholder="e.g., 600"></div>
+                <div class="col"><label class="field-label">Thickness (Optional)</label><input type="text" id="ssThick" placeholder="e.g., 5MM or 12MM"></div>
+            </div>
+            <button type="button" class="blue" onclick="searchByGlassSize()" style="margin-top:8px;">Find Matching Orders</button>
+        </div>
+        <div id="sizeSearchResults" style="margin-top:14px;"></div>
+    </div>
+
+    <div class="box hide" id="quickUpdateView">
+        <div class="page-hero">
+            <div><h2>Quick Production Update</h2><div class="subtitle">Matched row is highlighted for fast production logging</div></div>
+            <button type="button" class="dark btn-sm" onclick="closeQuickUpdate()">Back to Results</button>
+        </div>
+        <div class="row">
+            <div class="col"><label class="field-label">W.O. No.</label><input id="quWoNo" readonly class="readonly-bg"></div>
+            <div class="col" style="flex:2;"><label class="field-label">Customer</label><input id="quCustomer" readonly class="readonly-bg"></div>
+            <div class="col"><label class="field-label">Production Date</label><input type="date" id="quDate"></div>
+        </div>
+        <div class="table-container">
+            <table><thead><tr><th>S.No.</th><th>Glass Spec</th><th>Size (mm)</th><th>Total</th><th>Pending</th><th style="background:var(--purple-bg); color:var(--purple);">Produced Qty</th></tr></thead><tbody id="quTbody"></tbody></table>
+        </div>
+        <button type="button" class="green" style="margin-top:14px;" onclick="submitQuickUpdateOrder()" id="btnQuickSave">Save Production</button>
+    </div>
+</div>
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script>
+function closeQuickUpdate() { if (window.location.hash === "#quick") history.back(); else { $("quickUpdateView").classList.add("hide"); $("finderView").classList.remove("hide"); } }
+window.addEventListener("popstate", () => { if (!$("quickUpdateView").classList.contains("hide")) { $("quickUpdateView").classList.add("hide"); $("finderView").classList.remove("hide"); } });
+
+function searchByGlassSize() {
+    let hIn = parseFloat($("ssH").value) || 0, wIn = parseFloat($("ssW").value) || 0, thIn = $("ssThick").value.trim().toUpperCase(), resBox = $("sizeSearchResults");
+    if (!hIn || !wIn) return showToast("Enter height and width.", "error");
+    let html = "", count = 0;
+    Object.keys(window.liveStatsData).forEach(k => {
+        let d = window.liveStatsData[k]; if (!d || d.status === "Completed" || d.status === "Dispatched") return;
+        let matched = [], itemsArr = Array.isArray(d.items) ? d.items : Object.values(d.items || {});
+        itemsArr.forEach(it => {
+            let pend = (parseInt(it.qty, 10) || 0) - (parseInt(it.prod, 10) || 0); if (pend <= 0) return;
+            let ih = parseFloat(it.h) || 0, iw = parseFloat(it.w) || 0;
+            let hd1 = Math.abs(ih - hIn), wd1 = Math.abs(iw - wIn), hd2 = Math.abs(ih - wIn), wd2 = Math.abs(iw - hIn);
+            if ((hd1 <= 3 && wd1 <= 3) || (hd2 <= 3 && wd2 <= 3)) {
+                let sp = (it.spec || "").toUpperCase();
+                if (!thIn || sp.includes(thIn)) {
+                    let exact = (hd1 === 0 && wd1 === 0) || (hd2 === 0 && wd2 === 0);
+                    matched.push({ sn: it.sn, h: ih, w: iw, spec: sp, pend, cls: exact ? "pill-green" : "pill-orange", tag: exact ? "Exact" : "±3mm" });
+                }
+            }
+        });
+        if (matched.length) {
+            count++;
+            let itemsHtml = matched.map(m => `<div style="background:var(--surface-2); border:1px solid var(--border); padding:8px; border-radius:9px; margin-top:6px;"><span class="pill ${m.cls}">${m.tag}</span> &nbsp;<b>S.No. ${sanitize(m.sn)}</b> | <b>${m.h} x ${m.w} mm</b> | Pending: <b style="color:#dc2626;">${m.pend}</b><div style="font-size:11.5px; color:var(--muted); margin-top:3px;">${sanitize(m.spec)}</div></div>`).join("");
+            html += `<div class="card" style="border-left-color:#7c3aed; flex-direction:column; align-items:stretch;" onclick="openQuickUpdate('${escapeJsArg(d.woNo)}','${escapeJsArg(matched[0].sn)}')">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;"><div><b style="color:var(--primary-light); font-size:15px;">W.O. ${sanitize(d.woNo)}</b> ${isLate(d.date) ? '<span class="pill pill-red">Overdue</span>' : ""}<br><small style="color:var(--muted);">${sanitize(d.customer || "N/A")}</small></div><button type="button" class="purple btn-sm">Open &amp; Update</button></div>${itemsHtml}</div>`;
+        }
+    });
+    resBox.innerHTML = count ? `<div class="pill pill-green" style="font-size:13px; margin-bottom:8px;">${count} matching order(s) found</div>` + html : `<div style="padding:20px; text-align:center; color:#dc2626; font-weight:700;">No pending orders match this size (&plusmn;3 mm).</div>`;
+}
+function openQuickUpdate(wo, targetSN) {
+    history.pushState({ view: "quickUpdate" }, "", "#quick");
+    $("finderView").classList.add("hide"); $("quickUpdateView").classList.remove("hide");
+    $("quDate").value = getLocalDate(); $("quTbody").innerHTML = "<tr><td colspan='6'>Loading...</td></tr>";
+    fetchSingleMergedOrder(sanitizeKey(wo)).then(d => {
+        if (!d) { closeQuickUpdate(); return showToast("Order not found.", "error"); }
+        $("quWoNo").value = d.woNo; $("quCustomer").value = d.customer || "";
+        let html = "", itemsArr = Array.isArray(d.items) ? d.items : Object.values(d.items || {});
+        itemsArr.forEach((it, idx) => {
+            let q = parseInt(it.qty, 10) || 0, p = parseInt(it.prod, 10) || 0, pend = Math.max(0, q - p), isT = String(it.sn).trim() === String(targetSN).trim();
+            html += `<tr class="${isT ? "target-row" : ""}"><td><b>${sanitize(it.sn)}</b></td><td style="font-size:12px; font-weight:700;">${sanitize(it.spec)}</td><td><b>${it.h} x ${it.w}</b></td><td>${q}</td><td style="color:#dc2626; font-weight:800;">${pend}</td><td><input type="number" class="qu-today-prod" data-idx="${idx}" data-max="${pend}" value="${(isT && pend > 0) ? 1 : 0}" min="0" max="${pend}" style="width:62px;" ${pend === 0 ? "disabled" : ""} onclick="this.select()"></td></tr>`;
+        });
+        $("quTbody").innerHTML = html;
+        setTimeout(() => { let r = document.querySelector(".target-row"); if (r) r.scrollIntoView({ behavior: "smooth", block: "center" }); }, 250);
+    });
+}
+function submitQuickUpdateOrder() {
+    let wo = $("quWoNo").value.trim(), woKey = sanitizeKey(wo), selDate = $("quDate").value || getLocalDate(), hours = parseFloat(localStorage.getItem(deptStorageKey("workHours"))) || 0, userInputs = [];
+    document.querySelectorAll(".qu-today-prod").forEach(inp => { let v = parseInt(inp.value, 10) || 0; if (v > 0) userInputs.push({ idx: parseInt(inp.getAttribute("data-idx"), 10), val: v }); });
+    if (!userInputs.length) return showToast("Enter a produced quantity.", "warn");
+    let btn = $("btnQuickSave"), orig = btn.innerText; btn.innerText = "Saving..."; btn.disabled = true;
+    saveDeptProductionTransaction(woKey, userInputs, (err, comm) => {
+        if (err || !comm) { showToast("Save failed.", "error"); btn.innerText = orig; btn.disabled = false; return; }
+        let tot = 0, dayItems = [];
+        userInputs.forEach(ui => { if (ui.appliedVal > 0) { dayItems.push({ idx: ui.idx, sn: ui.sn, spec: ui.spec, qToday: ui.appliedVal, sToday: parseFloat(((ui.h * ui.w * ui.appliedVal) / 1000000).toFixed(3)) }); tot += ui.appliedVal; } });
+        db.ref(deptPath("daily_production/" + selDate + "/" + woKey)).transaction(ps => {
+            let ex = ps || { qty: 0, sTotal: 0, itemDetails: [] };
+            ex.qty = (parseInt(ex.qty, 10) || 0) + tot; ex.sTotal = ((parseFloat(ex.sTotal) || 0) + dayItems.reduce((a, b) => a + b.sToday, 0)).toFixed(3);
+            if (hours > 0) ex.hours = hours; ex.itemDetails = (ex.itemDetails || []).concat(dayItems); ex.timestamp = Date.now(); ex.woNo = wo; return ex;
+        }, () => {
+            syncLoadMonitoringForDate(selDate, { hours: hours });
+            showToast("Production saved and Load Sheet synced.", "success");
+            btn.innerText = orig; btn.disabled = false; $("ssH").value = ""; $("ssW").value = ""; $("sizeSearchResults").innerHTML = ""; closeQuickUpdate();
+        });
+    });
+}
+initAppShell({ pageId: "size" });
+</script>
+</body>
+</html>

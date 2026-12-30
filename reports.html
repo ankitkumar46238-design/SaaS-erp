@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<title>Reports • GlassERP</title>
+</head>
+<body>
+<div class="wrap">
+    <div class="box">
+        <div class="page-hero"><div><h2>Daily Status Report</h2><div class="subtitle">Thickness-wise production and pending summary with date range filtering</div></div></div>
+        <div class="ocr-box" style="text-align:left;">
+            <label class="field-label">1. Order Date Range</label>
+            <select id="dateRangeType" onchange="autoFillDates()">
+                <option value="0">Today Only</option><option value="1">Last 1 Day</option><option value="3">Last 3 Days</option><option value="5">Last 5 Days</option>
+                <option value="10" selected>Last 10 Days</option><option value="15">Last 15 Days</option><option value="30">Last 30 Days</option><option value="custom">Custom Range</option>
+            </select>
+            <div class="row" style="margin-top:10px;">
+                <div class="col"><label class="field-label">Order From Date</label><input type="date" id="fromDate" onchange="setCustomMode()"></div>
+                <div class="col"><label class="field-label">Order To Date</label><input type="date" id="toDate" onchange="setCustomMode()"></div>
+            </div>
+            <hr style="margin:14px 0; border:0; border-top:1px dashed var(--border);">
+            <div class="row">
+                <div class="col"><label class="field-label">2. Starting W.O. No. (Optional)</label><input type="number" id="minWoNo" placeholder="e.g., 800"></div>
+                <div class="col"><label class="field-label" style="color:var(--primary-light);">3. Production Date</label><input type="date" id="prodDate" style="border-color:var(--primary-light);"></div>
+            </div>
+        </div>
+        <div class="row" style="margin-top:14px;">
+            <div class="col"><button type="button" class="green" style="padding:13px;" onclick="generateDailyStatusReport(this, 'pdf')">Download PDF Report</button></div>
+            <div class="col"><button type="button" class="blue" style="padding:13px;" onclick="generateDailyStatusReport(this, 'excel')">Download Excel (.xlsx)</button></div>
+        </div>
+    </div>
+
+    <div class="box">
+        <div class="page-hero"><div><h2>Report Center</h2><div class="subtitle">Quick exports for daily, monthly, WIP, and load monitoring reports</div></div></div>
+        <div class="row">
+            <div class="col" style="background:var(--surface-2); padding:16px; border-radius:12px; border:1px solid var(--border);">
+                <label class="field-label">Daily Production Report</label>
+                <input type="date" id="quickDailyDate" style="margin-bottom:10px;">
+                <button type="button" class="blue" onclick="dailyPDFFixed($('quickDailyDate').value)">Download Daily PDF</button>
+            </div>
+            <div class="col" style="background:var(--surface-2); padding:16px; border-radius:12px; border:1px solid var(--border);">
+                <label class="field-label">Monthly Performance</label>
+                <input type="month" id="quickMonthVal" style="margin-bottom:10px;">
+                <div style="display:flex; gap:8px;">
+                    <button type="button" class="purple" onclick="monthlyPDF($('quickMonthVal').value)">Monthly PDF</button>
+                    <button type="button" class="teal" onclick="exportToExcel(event, $('quickMonthVal').value)">Excel</button>
+                </div>
+            </div>
+            <div class="col" style="background:var(--surface-2); padding:16px; border-radius:12px; border:1px solid var(--border); display:flex; flex-direction:column; justify-content:space-between;">
+                <div><label class="field-label">Work in Progress Report</label><p style="font-size:12.5px; color:var(--muted); margin:6px 0 12px;">Partially completed orders with age, pending SQM, and estimated loads.</p></div>
+                <button type="button" class="red" onclick="pendingOrdersPDF()">Download WIP PDF</button>
+            </div>
+            <div class="col" style="background:var(--surface-2); padding:16px; border-radius:12px; border:1px solid var(--border); display:flex; flex-direction:column; justify-content:space-between;">
+                <div><label class="field-label">Load Monitoring</label><p style="font-size:12.5px; color:var(--muted); margin:6px 0 12px;">4MM&ndash;12MM SQM, loads, power consumption, and bed utilization sheet.</p></div>
+                <a href="load-monitoring.html" class="btn blue">Open Load Sheet</a>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script src="reports.js"></script>
+<script>
+function autoFillDates() { let t = getLocalDate(); $("prodDate").value = t; let type = $("dateRangeType").value; if (type === "custom") return; $("toDate").value = t; $("fromDate").value = getLocalDate(-parseInt(type, 10)); }
+function setCustomMode() { $("dateRangeType").value = "custom"; }
+initAppShell({ pageId: "reports", onReady: () => { autoFillDates(); $("quickDailyDate").value = getLocalDate(); $("quickMonthVal").value = getLocalDate().substring(0, 7); } });
+</script>
+</body>
+</html>

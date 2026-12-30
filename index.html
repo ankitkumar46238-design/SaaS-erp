@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+<title>Dashboard &amp; Work Orders • GlassERP</title>
+</head>
+<body>
+<div class="wrap">
+    <div class="box">
+        <div class="page-hero">
+            <div>
+                <h2>Operations Dashboard</h2>
+                <div class="subtitle">Real-time KPIs, 7-day production trend, active WIP &amp; order management</div>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="date" id="statsDateFilter" onchange="updateStatsUI()" style="width:auto; padding:7px 10px; font-size:12.5px; margin:0;">
+                <button type="button" class="gray btn-sm" onclick="clearStatsFilter()" style="margin:0;">All Time</button>
+            </div>
+        </div>
+
+        <div style="position:relative; max-width:760px; margin:0 auto 18px;">
+            <input type="text" id="headSearch" placeholder="Search W.O. No., Customer, or PI No..." oninput="performHeaderSearch()" autocomplete="off" style="border-radius:999px; padding:12px 22px; border:2px solid var(--primary-light);">
+            <div id="headSearchDropdown" style="display:none; position:absolute; top:52px; left:0; right:0; background:var(--surface); border-radius:14px; box-shadow:var(--shadow-lg); max-height:360px; overflow-y:auto; border:1px solid var(--border); z-index:200;"></div>
+        </div>
+
+        <div class="kpi-grid">
+            <div class="kpi-card" style="--kpi-color:#0f4c81;"><div class="kpi-label">Today Produced SQM</div><div class="kpi-val" id="statTodaySqm">0.00</div><div class="kpi-sub" id="statTodayLoads">0.0 Est. Loads</div></div>
+            <div class="kpi-card" style="--kpi-color:#7c3aed;"><div class="kpi-label">Today Qty / Orders</div><div class="kpi-val" id="statTodayPcs">0</div><div class="kpi-sub"><span id="statTodayScan">0</span> New Orders</div></div>
+            <div class="kpi-card" style="--kpi-color:#ea580c;"><div class="kpi-label">Pending / WIP</div><div class="kpi-val" id="statPendingOrders">0</div><div class="kpi-sub" id="statPendingSqm">0.00 SQM Backlog</div></div>
+            <div class="kpi-card" style="--kpi-color:#16a34a;"><div class="kpi-label">Completed / Total</div><div class="kpi-val" id="statCompletedOrders">0</div><div class="kpi-sub">of <span id="statTotalOrders">0</span> Orders</div></div>
+            <div class="kpi-card" style="--kpi-color:#dc2626;"><div class="kpi-label">Breakage Loss</div><div class="kpi-val" id="statBreakageCount">0</div><div class="kpi-sub" id="statBreakageSqm">0.000 SQM Lost</div></div>
+            <div class="kpi-card" style="--kpi-color:#0891b2;"><div class="kpi-label">Today Yield Rate</div><div class="kpi-val" id="statYieldPct">100%</div><div class="kpi-sub" id="statYieldSub">Quality Efficiency</div></div>
+        </div>
+
+        <div class="dash-charts-grid">
+            <div class="chart-panel">
+                <div class="chart-panel-head">
+                    <span class="chart-panel-title" id="trendChartTitle">7-Day Production Trend (SQM)</span>
+                    <span class="pill pill-blue" id="trend7DayTotal">0.0 SQM</span>
+                </div>
+                <div style="position:relative; height:215px; width:100%;"><canvas id="trendChart"></canvas></div>
+            </div>
+            <div class="chart-panel">
+                <div class="chart-panel-head">
+                    <span class="chart-panel-title">Order Status Distribution</span>
+                    <span class="pill pill-green" id="statusFilterTag">All Time</span>
+                </div>
+                <div style="position:relative; height:215px; width:100%; display:flex; align-items:center; justify-content:center;"><canvas id="prodChart"></canvas></div>
+            </div>
+        </div>
+
+        <div class="quick-hub-grid">
+            <a href="office.html" data-office-nav="1" class="btn blue">Office</a>
+            <a href="update.html" class="btn orange">Update Production</a>
+            <a href="pending.html" class="btn red">Work in Progress</a>
+            <a href="dispatch.html" class="btn teal">Dispatch</a>
+            <a href="size-finder.html" class="btn purple">Size Finder</a>
+            <a href="breakage.html" class="btn dark">Breakage Log</a>
+            <a href="load-monitoring.html" class="btn blue">Load Sheet</a>
+            <a href="reports.html" class="btn green">Daily Status Report</a>
+        </div>
+    </div>
+
+    <div class="box" id="orderEditorBox">
+        <div class="page-hero">
+            <div>
+                <h2>Create / Edit Work Order <span id="sharedOcrDeptBadge" class="pill pill-blue" style="font-size:11px; vertical-align:middle; margin-left:6px;">Master Order</span></h2>
+                <div class="subtitle" data-no-dept-rewrite="1">Shared across all enabled departments for your company</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="btnPreviewSlip" class="dark btn-sm hide" onclick="openSlipPreview()">View Scanned Slip</button>
+                <button type="button" class="orange btn-sm" onclick="clearForm()">New Order</button>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col"><label class="field-label">W.O. No. *</label><input id="woNo" placeholder="e.g., 1042" oninput="this.removeAttribute('data-loaded'); this.removeAttribute('data-orig-date');" autocomplete="off"></div>
+            <div class="col" style="flex:1.5;"><label class="field-label">Customer</label><input id="customer" placeholder="Customer or Project Name"></div>
+            <div class="col"><label class="field-label">PI No.</label><input id="poNo" placeholder="Proforma Invoice No."></div>
+        </div>
+
+        <div class="ocr-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div style="font-weight:900; font-size:15px; color:var(--primary-light);">AI Order Scanner (OCR)</div>
+                <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; cursor:pointer;">
+                    <input type="checkbox" id="ocrClearBefore" checked style="width:auto; margin:0;"> Clear existing rows before scan
+                </label>
+            </div>
+            <div class="ocr-actions" id="ocrBtnGroup">
+                <button type="button" class="blue ocr-btn" onclick="document.getElementById('scanCam').click()">Capture Photo</button>
+                <button type="button" class="teal ocr-btn" onclick="document.getElementById('scanGal').click()">Upload Images</button>
+                <button type="button" class="purple ocr-btn" onclick="document.getElementById('scanPdf').click()">Upload PDF</button>
+            </div>
+            <input type="file" id="scanCam" accept="image/*" capture="environment" onchange="processImageWithOCR(event)" class="hide">
+            <input type="file" id="scanGal" accept="image/*" multiple onchange="processImageWithOCR(event)" class="hide">
+            <input type="file" id="scanPdf" accept="application/pdf" onchange="processImageWithOCR(event)" class="hide">
+        </div>
+
+        <div id="aiStatus"></div>
+
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width:55px">S.No.</th>
+                        <th style="width:110px">Type</th>
+                        <th style="width:165px">Glass Spec</th>
+                        <th>H (mm)</th>
+                        <th>W (mm)</th>
+                        <th>Qty</th>
+                        <th>SQM</th>
+                        <th style="width:130px">Produced</th>
+                        <th>Pending</th>
+                        <th style="width:92px">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="tbody"></tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="5" style="text-align:right;">GRAND TOTAL (<span id="tLoads">0.0</span> Est. Loads):</td>
+                        <td id="tQty">0</td>
+                        <td id="tSqm">0.000</td>
+                        <td id="tProd">0</td>
+                        <td id="tPend">0</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <div class="row" style="margin-top:16px;">
+            <div class="col"><button type="button" class="gray" onclick="addRow()">Add Row</button></div>
+            <div class="col"><button type="button" class="blue" onclick="markAllComplete()">Complete All</button></div>
+            <div class="col"><button type="button" class="green" onclick="saveOrder(event)">Save Order</button></div>
+            <div class="col"><button type="button" class="purple" onclick="printStickers()">Print Stickers</button></div>
+            <div class="col"><button type="button" class="teal" onclick="preventDoubleClick(this); sharePrintLink()">Share Print Link</button></div>
+            <div class="col"><button type="button" class="red" onclick="preventDoubleClick(this); deleteOrder()">Delete Order</button></div>
+        </div>
+    </div>
+</div>
+
+<div id="slipPreviewModal">
+    <div class="slip-toolbar">
+        <span style="font-weight:800;">Scanned Order Slip Verification</span>
+        <div style="display:flex; gap:8px;">
+            <button type="button" class="gray btn-sm" onclick="zoomSlip(0.25)">Zoom +</button>
+            <button type="button" class="gray btn-sm" onclick="zoomSlip(-0.25)">Zoom -</button>
+            <button type="button" class="blue btn-sm" onclick="rotateSlip()">Rotate</button>
+            <button type="button" class="red btn-sm" onclick="closeSlipPreview()">Close</button>
+        </div>
+    </div>
+    <div class="slip-viewport"><img id="slipPreviewImg" src="" alt="Scanned Order Slip"></div>
+</div>
+
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script>
+var prodChartInstance = null, trendChartInstance = null, todayProdCache = { qty: 0, sqm: 0 };
+
+function initCharts() {
+    if (!window.Chart) return;
+    if (window.ChartDataLabels) Chart.register(ChartDataLabels);
+    if ($("prodChart")) {
+        prodChartInstance = new Chart($("prodChart").getContext("2d"), {
+            type: "doughnut",
+            data: { labels: ["Completed", "Pending", "Breakage"], datasets: [{ data: [0, 0, 0], backgroundColor: ["#16a34a", "#ea580c", "#dc2626"], borderWidth: 2 }] },
+            options: { responsive: true, maintainAspectRatio: false, cutout: "62%", plugins: { legend: { position: "bottom", labels: { font: { size: 11, weight: "bold" }, boxWidth: 12 } }, datalabels: { color: "#fff", font: { size: 12, weight: "bold" }, formatter: v => (v > 0 ? v : "") } } }
+        });
+    }
+    if ($("trendChart")) {
+        trendChartInstance = new Chart($("trendChart").getContext("2d"), {
+            type: "bar",
+            data: { labels: [], datasets: [{ label: "Produced SQM", data: [], backgroundColor: "rgba(37, 99, 235, 0.78)", borderColor: "#1d4ed8", borderWidth: 1.5, borderRadius: 7, maxBarThickness: 38 }] },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { anchor: "end", align: "top", color: "#64748b", font: { size: 10.5, weight: "bold" }, formatter: v => (v > 0 ? v.toFixed(0) : "") } }, scales: { y: { beginAtZero: true, grid: { color: "rgba(148,163,184,0.16)" } }, x: { grid: { display: false } } } }
+        });
+    }
+}
+
+async function load7DayTrend() {
+    var dates = getLastNDates(7);
+    try {
+        var snap = await db.ref(deptPath("daily_production")).orderByKey().startAt(dates[0]).endAt(dates[dates.length - 1]).once("value");
+        var data = snap.val() || {}, labels = [], sqms = [], sum7 = 0, todayKey = getLocalDate(), tQty = 0, tSqm = 0;
+        dates.forEach(dt => {
+            var dayObj = data[dt] || {}, dSqm = 0, dQty = 0;
+            Object.keys(dayObj).forEach(k => { var e = dayObj[k]; if (e) { dQty += parseInt(e.qty) || 0; dSqm += parseFloat(e.sTotal) || 0; } });
+            if (dt === todayKey) { tQty = dQty; tSqm = dSqm; }
+            sum7 += dSqm; var parts = dt.split("-"); labels.push(parts[2] + "/" + parts[1]); sqms.push(parseFloat(dSqm.toFixed(2)));
+        });
+        todayProdCache = { qty: tQty, sqm: tSqm };
+        if ($("trend7DayTotal")) $("trend7DayTotal").innerText = sum7.toFixed(1) + " SQM (7d)";
+        if (trendChartInstance) { trendChartInstance.data.labels = labels; trendChartInstance.data.datasets[0].data = sqms; trendChartInstance.update(); }
+        updateStatsUI();
+    } catch (e) {}
+}
+
+function updateStatsUI() {
+    let totalCount = 0, pendingCount = 0, completedCount = 0, todayScanCount = 0, totalBrk = 0, totalBrkSqm = 0, pendingSqm = 0, todayBrk = 0;
+    const selectedDate = $("statsDateFilter") ? $("statsDateFilter").value : "";
+    const targetScanDate = selectedDate || getLocalDate();
+    if ($("statusFilterTag")) $("statusFilterTag").innerText = selectedDate || "All Time";
+
+    Object.keys(window.liveStatsData).forEach(key => {
+        let order = window.liveStatsData[key]; if (!order) return;
+        if (order.date === targetScanDate) todayScanCount++;
+        if (order.status !== "Completed" && order.status !== "Dispatched") {
+            (Array.isArray(order.items) ? order.items : Object.values(order.items || {})).forEach(it => {
+                let ip = Math.max(0, (parseInt(it.qty) || 0) - (parseInt(it.prod) || 0));
+                if (ip > 0) pendingSqm += ((parseFloat(it.h) || 0) * (parseFloat(it.w) || 0) * ip) / 1000000;
+            });
+        }
+        if (selectedDate && order.date !== selectedDate) return;
+        totalCount++;
+        if (order.status === "Completed" || order.status === "Dispatched") completedCount++; else pendingCount++;
+    });
+
+    Object.keys(window.liveBreakageData).forEach(key => {
+        let b = window.liveBreakageData[key]; if (!b) return;
+        let bq = parseInt(b.qty) || 0, bsq = parseFloat(b.sqm) || (((parseFloat(b.h) || 0) * (parseFloat(b.w) || 0) * bq) / 1000000);
+        if (b.date === getLocalDate()) todayBrk += bq;
+        if (!selectedDate || b.date === selectedDate) { totalBrk += bq; totalBrkSqm += bsq; }
+    });
+
+    $("statTodaySqm").innerText = todayProdCache.sqm.toFixed(2);
+    $("statTodayLoads").innerText = (todayProdCache.sqm > 0 ? (todayProdCache.sqm / EFFECTIVE_BED_AREA).toFixed(1) : "0.0") + " Est. Loads";
+    $("statTodayPcs").innerText = todayProdCache.qty;
+    $("statTodayScan").innerText = todayScanCount;
+    $("statTotalOrders").innerText = totalCount;
+    $("statPendingOrders").innerText = pendingCount;
+    $("statPendingSqm").innerText = pendingSqm.toFixed(1) + " SQM Backlog";
+    $("statCompletedOrders").innerText = completedCount;
+    $("statBreakageCount").innerText = totalBrk;
+    $("statBreakageSqm").innerText = totalBrkSqm.toFixed(3) + " SQM Lost";
+    let yd = todayProdCache.qty + todayBrk;
+    $("statYieldPct").innerText = (yd > 0 ? ((todayProdCache.qty / yd) * 100).toFixed(1) : "100.0") + "%";
+    $("statYieldSub").innerText = todayBrk > 0 ? `${todayBrk} Pcs broken today` : "No breakage today";
+
+    if (prodChartInstance) {
+        prodChartInstance.data.datasets[0].data = [completedCount, pendingCount, totalBrk];
+        prodChartInstance.data.labels = [`Completed (${completedCount})`, `Pending (${pendingCount})`, `Breakage (${totalBrk})`];
+        prodChartInstance.update();
+    }
+}
+function clearStatsFilter() { $("statsDateFilter").value = ""; updateStatsUI(); }
+
+function performHeaderSearch() {
+    var input = $("headSearch"), drop = $("headSearchDropdown"), val = input.value.trim().toLowerCase();
+    if (!val) { drop.style.display = "none"; return; }
+    var html = "", found = 0;
+    Object.keys(window.liveStatsData).forEach(key => {
+        var d = window.liveStatsData[key];
+        if ((d.woNo || "").toLowerCase().includes(val) || (d.customer || "").toLowerCase().includes(val) || (d.poNo || "").toLowerCase().includes(val)) {
+            var col = d.status === "Completed" ? "#16a34a" : (d.status === "In Progress" ? "#ea580c" : (d.status === "Dispatched" ? "#0891b2" : "#dc2626"));
+            var pend = parseInt(d.pending) || 0;
+            html += `<div class="search-strip" onclick="loadOrderFromHeader('${escapeJsArg(d.woNo)}')">
+                <div class="strip-wo">W.O. ${sanitize(d.woNo)}</div>
+                <div class="strip-party">${sanitize(d.customer || "N/A")}</div>
+                <div class="strip-pi">PI: ${sanitize(d.poNo || "-")}</div>
+                <div class="strip-status"><span style="color:${col}; font-weight:800; font-size:11px; border:1.5px solid ${col}; padding:2px 8px; border-radius:999px;">${sanitize((d.status || "").toUpperCase())}</span></div>
+                <div class="strip-pend">${pend > 0 ? "Pend: " + pend : "Done"}</div>
+            </div>`;
+            found++;
+        }
+    });
+    drop.innerHTML = found ? html : `<div style="padding:16px; text-align:center; color:#dc2626; font-weight:700;">No order found for "${sanitize(val)}".</div>`;
+    drop.style.display = "block";
+}
+function loadOrderFromHeader(wo) { $("headSearchDropdown").style.display = "none"; $("headSearch").value = ""; loadOrder(wo); }
+document.addEventListener("click", e => {
+    if ($("headSearchDropdown") && e.target.id !== "headSearch" && !$("headSearchDropdown").contains(e.target)) $("headSearchDropdown").style.display = "none";
+});
+
+initAppShell({
+    pageId: "orders",
+    showBack: false,
+    onOrdersUpdate: updateStatsUI,
+    onReady: () => {
+        if ($("tbody").children.length === 0) addRow();
+        initCharts(); load7DayTrend();
+        var activeDept = getActiveDept();
+        if ($("sharedOcrDeptBadge")) $("sharedOcrDeptBadge").className = activeDept.id === "cutting" ? "pill pill-green" : "pill pill-blue";
+        if (activeDept.id === "cutting" && $("trendChartTitle")) $("trendChartTitle").innerText = "7-Day Cutting Trend (SQM)";
+        db.ref(deptPath("breakage")).off("value");
+        db.ref(deptPath("breakage")).on("value", s => { window.liveBreakageData = s.val() || {}; updateStatsUI(); });
+        var params = new URLSearchParams(window.location.search);
+        if (params.get("print")) loadOrder(params.get("print"), () => setTimeout(printStickers, 500), false);
+        else if (params.get("archive")) loadOrder(params.get("archive"), null, true);
+        else if (params.get("wo")) loadOrder(params.get("wo"), null, false);
+    }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<title>Load Monitoring Sheet • GlassERP</title>
+<style>
+.excel-banner { background: linear-gradient(135deg, #facc15 0%, #eab308 100%); color: #0f172a; text-align: center; font-size: 16.5px; font-weight: 900; padding: 12px 14px; border-radius: 12px 12px 0 0; border: 1.5px solid #ca8a04; border-bottom: none; }
+body.dark .excel-banner { background: linear-gradient(135deg, #ca8a04 0%, #a16207 100%); color: #fff; }
+.lm-table-wrap { overflow-x: auto; border: 1.5px solid var(--border); border-radius: 0 0 12px 12px; background: var(--surface); max-height: 68vh; overflow-y: auto; }
+.lm-table { width: 100%; min-width: 1380px; border-collapse: collapse; }
+.lm-table th, .lm-table td { border: 1px solid var(--border); padding: 6px 5px; text-align: center; font-size: 12.5px; white-space: nowrap; }
+.lm-table thead tr:first-child th { position: sticky; top: 0; z-index: 4; background: #0b2545; color: #fff; font-size: 11px; font-weight: 800; }
+.lm-table thead tr:nth-child(2) th { position: sticky; top: 31px; z-index: 3; background: #1e3a8a; color: #e0f2fe; font-size: 10.5px; }
+.lm-table th.col-date, .lm-table td.col-date { position: sticky; left: 0; z-index: 2; background: var(--surface); font-weight: 800; min-width: 112px; border-right: 2px solid var(--primary-light); }
+.lm-table thead th.col-date { z-index: 6; background: #0b2545; color: #fff; }
+.lm-table tfoot td { position: sticky; bottom: 0; z-index: 4; background: #dbeafe; color: #0b2545; font-weight: 900; }
+body.dark .lm-table tfoot td { background: #1e3a5f; color: #f8fafc; }
+.lm-table tfoot td.col-date { z-index: 5; background: #1d4ed8; color: #fff; }
+.lm-sqm-cell { font-weight: 700; color: var(--primary-light); }
+.lm-zero { color: var(--muted); opacity: 0.45; }
+.lm-edit-inp { width: 56px; padding: 4px; margin: 0; text-align: center; font-size: 12.5px; font-weight: 800; border: 1px solid transparent; border-radius: 6px; background: rgba(37, 99, 235, 0.06); color: var(--text); }
+.lm-edit-inp.manual-set { background: rgba(124, 58, 237, 0.14); border-color: rgba(124, 58, 237, 0.45); color: var(--purple); }
+.lm-power-inp { width: 76px; }
+.lm-min-inp { width: 68px; }
+.lm-noprod-row td.noprod-banner { background: var(--surface-2); color: var(--muted); font-weight: 800; letter-spacing: 1px; font-size: 12px; }
+.lm-sunday-row td.col-date { background: rgba(250, 204, 21, 0.22); color: #92400e; }
+.month-tabs { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; padding: 4px 2px 10px; margin-bottom: 10px; }
+.month-tab-btn { width: auto; flex-shrink: 0; padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 800; background: var(--surface-2); color: var(--muted); border: 1.5px solid var(--border); box-shadow: none; }
+.month-tab-btn.active { background: linear-gradient(135deg, var(--primary), var(--primary-light)); color: #fff; border-color: transparent; }
+.util-good { color: #16a34a; font-weight: 900; }
+.util-mid { color: #ea580c; font-weight: 900; }
+.util-low { color: #dc2626; font-weight: 900; }
+</style>
+</head>
+<body>
+<div class="wrap">
+    <div class="box">
+        <div class="page-hero">
+            <div><h2>Load Monitoring Sheet</h2><div class="subtitle">Auto-synced 4MM&ndash;12MM SQM, loads, power units, running minutes &amp; bed utilization</div></div>
+            <span class="pill pill-green" id="syncBadge">Auto-Sync Active</span>
+        </div>
+        <div class="row" style="align-items:flex-end;">
+            <div class="col" style="max-width:210px;"><label class="field-label">Select Month</label><input type="month" id="lmMonth" onchange="loadMonthSheet()"></div>
+            <div class="col" style="max-width:190px;"><label class="field-label">Full Bed Area (SQM)</label><input type="number" id="lmBedArea" step="0.001" value="10.405" onchange="saveBedAreaSetting()"></div>
+            <div class="col" style="display:flex; gap:8px; flex-wrap:wrap; min-width:280px;">
+                <button type="button" class="teal" style="flex:1;" onclick="syncEntireMonth(true)">Sync Month</button>
+                <button type="button" class="green" style="flex:1;" onclick="downloadCurrentMonthExcel()">Month Excel</button>
+                <button type="button" class="blue" style="flex:1.2;" onclick="downloadAllMonthsWorkbook(this)">Export All Months (.xlsx)</button>
+                <button type="button" class="red" style="flex:1;" onclick="downloadLoadMonitoringPDF()">Month PDF</button>
+            </div>
+        </div>
+        <div class="month-tabs" id="monthTabsBar"></div>
+        <div class="kpi-grid">
+            <div class="kpi-card" style="--kpi-color:#2563eb;"><div class="kpi-label">Total SQM</div><div class="kpi-val" id="kpiSqm">0.00</div><div class="kpi-sub" id="kpiAvgSqm">0.0 / active day</div></div>
+            <div class="kpi-card" style="--kpi-color:#0f4c81;"><div class="kpi-label">Total Loads</div><div class="kpi-val" id="kpiLoads">0</div><div class="kpi-sub" id="kpiAvgLoad">0.0 SQM / load</div></div>
+            <div class="kpi-card" style="--kpi-color:#7c3aed;"><div class="kpi-label">Power Units (kWh)</div><div class="kpi-val" id="kpiPower">0</div><div class="kpi-sub" id="kpiPowerPerSqm">0.00 kWh / SQM</div></div>
+            <div class="kpi-card" style="--kpi-color:#ea580c;"><div class="kpi-label">Running Minutes</div><div class="kpi-val" id="kpiMinutes">0</div><div class="kpi-sub" id="kpiHours">0.0 Hrs</div></div>
+            <div class="kpi-card" style="--kpi-color:#16a34a;"><div class="kpi-label">Bed Utilization</div><div class="kpi-val" id="kpiBedUtil">0.0%</div><div class="kpi-sub">Target &ge; 70%</div></div>
+            <div class="kpi-card" style="--kpi-color:#0891b2;"><div class="kpi-label">Active / Idle Days</div><div class="kpi-val" id="kpiDays">0 / 0</div><div class="kpi-sub">Days in Month</div></div>
+        </div>
+        <div class="excel-banner" id="excelSheetBanner">Load Monitoring Report</div>
+        <div class="lm-table-wrap">
+            <table class="lm-table">
+                <thead>
+                    <tr>
+                        <th rowspan="2" class="col-date">DATE</th>
+                        <th colspan="2">4MM</th><th colspan="2">5MM</th><th colspan="2">6MM</th><th colspan="2">8MM</th><th colspan="2">10MM</th><th colspan="2">12MM</th>
+                        <th rowspan="2">Total SQM</th><th rowspan="2">Total Loads</th><th rowspan="2">Power Units (kWh)</th><th rowspan="2">Running Minutes</th><th rowspan="2">Bed Utilization</th>
+                    </tr>
+                    <tr><th>SQM</th><th>LOADS</th><th>SQM</th><th>LOADS</th><th>SQM</th><th>LOADS</th><th>SQM</th><th>LOADS</th><th>SQM</th><th>LOADS</th><th>SQM</th><th>LOADS</th></tr>
+                </thead>
+                <tbody id="lmTbody"><tr><td colspan="18" style="padding:28px; color:var(--muted);">Loading sheet...</td></tr></tbody>
+                <tfoot id="lmTfoot"></tfoot>
+            </table>
+        </div>
+        <div style="margin-top:10px; font-size:12px; color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <span>Click any load, power unit, or running minute cell to override manually. Changes save automatically.</span>
+            <span id="otherSpecNote" style="color:var(--warning); font-weight:700;"></span>
+        </div>
+    </div>
+</div>
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script>
+var currentMonthRows = [], currentMonthTotals = null, allAvailableMonths = [];
+
+function saveBedAreaSetting() {
+    var val = parseFloat($("lmBedArea").value);
+    if (!val || val < 1 || val > 50) { showToast("Enter a valid bed area (1–50 SQM).", "warn"); $("lmBedArea").value = getFullBedArea(); return; }
+    localStorage.setItem(deptStorageKey("fullBedArea"), val);
+    db.ref(companyPath(getActiveDept().bedSettingKey)).set(val).catch(() => {});
+    showToast("Full bed area updated to " + val + " SQM.", "success"); loadMonthSheet();
+}
+function buildMonthRecords(ym, dailyAll, allWOs, savedMonthObj, fullBedArea) {
+    var parts = ym.split("-"), yr = parseInt(parts[0], 10), mo = parseInt(parts[1], 10), daysInMonth = new Date(yr, mo, 0).getDate(), rows = [];
+    var tot = { sqm: { "4": 0, "5": 0, "6": 0, "8": 0, "10": 0, "12": 0, "other": 0 }, loads: { "4": 0, "5": 0, "6": 0, "8": 0, "10": 0, "12": 0 }, totalSqm: 0, totalLoads: 0, powerUnits: 0, runningMinutes: 0, workingDays: 0, noProdDays: 0 };
+    for (var d = 1; d <= daysInMonth; d++) {
+        var dateStr = `${yr}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        var rec = computeDayLoadMonitoring(dateStr, dailyAll[dateStr] || {}, allWOs, (savedMonthObj && savedMonthObj[dateStr]) || {}, fullBedArea);
+        rec.isSunday = new Date(yr, mo - 1, d).getDay() === 0; rows.push(rec);
+        if (rec.status === "PRODUCTION") tot.workingDays++; else tot.noProdDays++;
+        MONITOR_THICKNESSES.forEach(th => { tot.sqm[th] += rec.sqm[th] || 0; tot.loads[th] += rec.loads[th] || 0; });
+        tot.sqm.other += rec.sqm.other || 0; tot.totalSqm += rec.totalSqm || 0; tot.totalLoads += rec.totalLoads || 0; tot.powerUnits += rec.powerUnits || 0; tot.runningMinutes += rec.runningMinutes || 0;
+    }
+    MONITOR_THICKNESSES.forEach(th => { tot.sqm[th] = parseFloat(tot.sqm[th].toFixed(3)); });
+    tot.sqm.other = parseFloat(tot.sqm.other.toFixed(3)); tot.totalSqm = parseFloat(tot.totalSqm.toFixed(3));
+    tot.avgBedUtil = (tot.totalLoads > 0 && tot.totalSqm > 0) ? parseFloat(((tot.totalSqm / (tot.totalLoads * fullBedArea)) * 100).toFixed(1)) : 0;
+    return { rows, totals: tot };
+}
+function renderMonthTabs(activeYm) {
+    var set = new Set(allAvailableMonths); set.add(getLocalDate().substring(0, 7)); if (activeYm) set.add(activeYm);
+    $("monthTabsBar").innerHTML = Array.from(set).sort().reverse().map(ym => `<button type="button" class="${ym === activeYm ? "month-tab-btn active" : "month-tab-btn"}" onclick="selectMonthTab('${ym}')">${getMonthSheetTabName(ym)}</button>`).join("");
+}
+function selectMonthTab(ym) { $("lmMonth").value = ym; loadMonthSheet(); }
+async function loadMonthSheet(autoSave) {
+    var ym = $("lmMonth").value || getLocalDate().substring(0, 7); $("lmMonth").value = ym;
+    $("excelSheetBanner").innerText = getMonthDisplayTitle(ym);
+    $("lmTbody").innerHTML = '<tr><td colspan="18" style="padding:24px; color:var(--muted);">Loading records...</td></tr>';
+    try {
+        const [prodSnap, lmSnap, allWOs] = await Promise.all([
+            db.ref(deptPath("daily_production")).orderByKey().startAt(ym + "-01").endAt(ym + "-31").once("value"),
+            db.ref(deptPath("load_monitoring/" + ym)).once("value"),
+            Object.keys(window.liveStatsData || {}).length ? Promise.resolve(window.liveStatsData) : fetchMergedWorkOrders()
+        ]);
+        var savedMonth = lmSnap.val() || {}, built = buildMonthRecords(ym, prodSnap.val() || {}, allWOs, savedMonth, getFullBedArea());
+        currentMonthRows = built.rows; currentMonthTotals = built.totals;
+        renderMonthTabs(ym); renderTable(built.rows, built.totals); renderKPIs(built.totals);
+        if (autoSave !== false) persistMonthSilently(ym, built.rows, savedMonth);
+    } catch (err) { $("lmTbody").innerHTML = `<tr><td colspan="18" style="color:#dc2626; padding:20px;">Error: ${sanitize(err.message)}</td></tr>`; }
+}
+async function persistMonthSilently(ym, rows, existing) {
+    var today = getLocalDate(), updates = {}, changed = 0;
+    rows.forEach(r => {
+        if (r.date <= today || r.status === "PRODUCTION" || r.powerUnits > 0 || r.runningMinutes > 0) {
+            var ex = existing[r.date];
+            if (!ex || ex.totalSqm !== r.totalSqm || ex.totalLoads !== r.totalLoads || ex.runningMinutes !== r.runningMinutes || ex.status !== r.status || ex.bedUtilization !== r.bedUtilization) {
+                updates[r.date] = { date: r.date, sqm: r.sqm, loads: r.loads, manualLoads: r.manualLoads || {}, totalSqm: r.totalSqm, totalLoads: r.totalLoads, powerUnits: r.powerUnits, runningMinutes: r.runningMinutes, manualMinutes: r.manualMinutes !== undefined ? r.manualMinutes : null, bedUtilization: r.bedUtilization, status: r.status, updatedAt: Date.now() };
+                changed++;
+            }
+        }
+    });
+    if (changed > 0) { await db.ref(deptPath("load_monitoring/" + ym)).update(updates).catch(() => {}); $("syncBadge").innerText = `Synced (${changed} updated)`; }
+    else $("syncBadge").innerText = "Up to Date";
+}
+async function syncEntireMonth(showNotice) { $("syncBadge").innerText = "Syncing..."; await loadMonthSheet(true); if (showNotice) showToast("Load monitoring sheet synced.", "success"); }
+function renderKPIs(tot) {
+    $("kpiSqm").innerText = tot.totalSqm.toFixed(2); $("kpiAvgSqm").innerText = (tot.workingDays > 0 ? (tot.totalSqm / tot.workingDays).toFixed(1) : "0.0") + " SQM / active day";
+    $("kpiLoads").innerText = tot.totalLoads; $("kpiAvgLoad").innerText = (tot.totalLoads > 0 ? (tot.totalSqm / tot.totalLoads).toFixed(2) : "0.00") + " SQM / load";
+    $("kpiPower").innerText = tot.powerUnits.toLocaleString("en-IN"); $("kpiPowerPerSqm").innerText = (tot.totalSqm > 0 && tot.powerUnits > 0 ? (tot.powerUnits / tot.totalSqm).toFixed(2) : "0.00") + " kWh / SQM";
+    $("kpiMinutes").innerText = tot.runningMinutes.toLocaleString("en-IN"); $("kpiHours").innerText = (tot.runningMinutes / 60).toFixed(1) + " Hrs";
+    $("kpiBedUtil").innerText = tot.avgBedUtil.toFixed(1) + "%"; $("kpiDays").innerText = `${tot.workingDays} / ${tot.noProdDays}`;
+    $("otherSpecNote").innerText = tot.sqm.other > 0 ? `Note: ${tot.sqm.other.toFixed(3)} SQM from other thicknesses included in Total SQM.` : "";
+}
+function renderTable(rows, tot) {
+    $("lmTbody").innerHTML = rows.map(r => {
+        var rc = r.isSunday ? "lm-sunday-row" : "", dd = formatMonitoringDateDisplay(r.date) + (r.isSunday ? " (Sun)" : "");
+        if (r.status === "NO PRODUCTION" && r.powerUnits <= 0 && r.runningMinutes <= 0) {
+            return `<tr class="${rc} lm-noprod-row"><td class="col-date">${dd}</td><td colspan="17" class="noprod-banner">${r.isSunday ? "NO PRODUCTION (SUNDAY)" : "NO PRODUCTION"} <button type="button" class="gray" style="width:auto; padding:2px 8px; font-size:10.5px; margin-left:10px;" onclick="enableManualDayEntry('${r.date}')">+ Add Entry</button></td></tr>`;
+        }
+        var thCells = MONITOR_THICKNESSES.map(th => {
+            var isM = r.manualLoads && r.manualLoads[th] !== undefined && r.manualLoads[th] !== null && r.manualLoads[th] !== "";
+            return `<td>${(r.sqm[th] || 0) > 0 ? `<span class="lm-sqm-cell">${r.sqm[th].toFixed(2)}</span>` : `<span class="lm-zero">-</span>`}</td><td><input type="number" min="0" step="1" class="lm-edit-inp ${isM ? "manual-set" : ""}" value="${r.loads[th] || ""}" placeholder="0" onchange="updateManualCell('${r.date}','load','${th}',this.value)"></td>`;
+        }).join("");
+        var uc = r.bedUtilization >= 70 ? "util-good" : (r.bedUtilization >= 55 ? "util-mid" : (r.bedUtilization > 0 ? "util-low" : "lm-zero"));
+        return `<tr class="${rc}"><td class="col-date">${dd}</td>${thCells}<td style="font-weight:900; color:var(--primary-light);">${r.totalSqm.toFixed(3)}</td><td style="font-weight:900;">${r.totalLoads}</td><td><input type="number" min="0" class="lm-edit-inp lm-power-inp" value="${r.powerUnits || ""}" placeholder="kWh" onchange="updateManualCell('${r.date}','power','',this.value)"></td><td><input type="number" min="0" class="lm-edit-inp lm-min-inp" value="${r.runningMinutes || ""}" placeholder="mins" onchange="updateManualCell('${r.date}','minutes','',this.value)"></td><td class="${uc}">${r.bedUtilization > 0 ? r.bedUtilization.toFixed(1) + "%" : "-"}</td></tr>`;
+    }).join("");
+    $("lmTfoot").innerHTML = `<tr><td class="col-date">TOTAL</td>${MONITOR_THICKNESSES.map(th => `<td>${tot.sqm[th].toFixed(2)}</td><td>${tot.loads[th]}</td>`).join("")}<td>${tot.totalSqm.toFixed(3)}</td><td>${tot.totalLoads}</td><td>${tot.powerUnits}</td><td>${tot.runningMinutes}</td><td>${tot.avgBedUtil > 0 ? tot.avgBedUtil.toFixed(1) + "%" : "-"}</td></tr>`;
+}
+async function enableManualDayEntry(dateStr) {
+    var p = await erpPrompt(`Enter power units (kWh) for ${dateStr}:`, "0", "Manual Entry", "number"); if (p === null) return;
+    var m = await erpPrompt(`Enter running minutes for ${dateStr}:`, "0", "Manual Entry", "number"); if (m === null) return;
+    db.ref(deptPath(`load_monitoring/${dateStr.substring(0, 7)}/${dateStr}`)).update({ date: dateStr, powerUnits: parseFloat(p) || 0, manualMinutes: parseInt(m, 10) || 0, runningMinutes: parseInt(m, 10) || 0, updatedAt: Date.now() }).then(() => { showToast("Entry saved.", "success"); loadMonthSheet(false); });
+}
+async function updateManualCell(dateStr, fieldType, thKey, rawVal) {
+    var ref = db.ref(deptPath(`load_monitoring/${dateStr.substring(0, 7)}/${dateStr}`));
+    try {
+        var existing = (await ref.once("value")).val() || {};
+        if (fieldType === "load") { existing.manualLoads = existing.manualLoads || {}; if (rawVal === "" || rawVal === null) delete existing.manualLoads[thKey]; else existing.manualLoads[thKey] = Math.max(0, parseInt(rawVal, 10) || 0); }
+        else if (fieldType === "power") existing.powerUnits = Math.max(0, parseFloat(rawVal) || 0);
+        else if (fieldType === "minutes") existing.manualMinutes = (rawVal === "" || rawVal === null) ? null : Math.max(0, parseInt(rawVal, 10) || 0);
+        await ref.set(existing); await syncLoadMonitoringForDate(dateStr); showToast("Updated " + formatMonitoringDateDisplay(dateStr), "success"); loadMonthSheet(false);
+    } catch (err) { showToast("Error: " + err.message, "error"); }
+}
+function buildStyledMonthWorksheet(ym, rows, tot, fullBedArea) {
+    var aoa = [[getMonthDisplayTitle(ym)], [], [], ["DATE", "4MM", "", "5MM", "", "6MM", "", "8MM", "", "10MM", "", "12MM", "", "Total SQM", "Total Loads", "Power Units (kWh)", "Running Minutes", "Bed Utilization"], ["", "SQM", "LOADS", "SQM", "LOADS", "SQM", "LOADS", "SQM", "LOADS", "SQM", "LOADS", "SQM", "LOADS", "", "", "", "", ""]];
+    var merges = [{ s: { r: 0, c: 0 }, e: { r: 2, c: 17 } }, { s: { r: 3, c: 0 }, e: { r: 4, c: 0 } }, { s: { r: 3, c: 1 }, e: { r: 3, c: 2 } }, { s: { r: 3, c: 3 }, e: { r: 3, c: 4 } }, { s: { r: 3, c: 5 }, e: { r: 3, c: 6 } }, { s: { r: 3, c: 7 }, e: { r: 3, c: 8 } }, { s: { r: 3, c: 9 }, e: { r: 3, c: 10 } }, { s: { r: 3, c: 11 }, e: { r: 3, c: 12 } }, { s: { r: 3, c: 13 }, e: { r: 4, c: 13 } }, { s: { r: 3, c: 14 }, e: { r: 4, c: 14 } }, { s: { r: 3, c: 15 }, e: { r: 4, c: 15 } }, { s: { r: 3, c: 16 }, e: { r: 4, c: 16 } }, { s: { r: 3, c: 17 }, e: { r: 4, c: 17 } }];
+    rows.forEach((r, i) => {
+        var rIdx = 5 + i, dd = formatMonitoringDateDisplay(r.date);
+        if (r.status === "NO PRODUCTION" && r.powerUnits <= 0 && r.runningMinutes <= 0) { aoa.push([dd, r.isSunday ? "NO PRODUCTION (SUNDAY)" : "NO PRODUCTION"]); merges.push({ s: { r: rIdx, c: 1 }, e: { r: rIdx, c: 17 } }); }
+        else aoa.push([dd, r.sqm["4"], r.loads["4"], r.sqm["5"], r.loads["5"], r.sqm["6"], r.loads["6"], r.sqm["8"], r.loads["8"], r.sqm["10"], r.loads["10"], r.sqm["12"], r.loads["12"], r.totalSqm, r.totalLoads, r.powerUnits, r.runningMinutes, r.totalLoads > 0 ? (r.totalSqm / (r.totalLoads * fullBedArea)) : 0]);
+    });
+    aoa.push(["TOTAL", tot.sqm["4"], tot.loads["4"], tot.sqm["5"], tot.loads["5"], tot.sqm["6"], tot.loads["6"], tot.sqm["8"], tot.loads["8"], tot.sqm["10"], tot.loads["10"], tot.sqm["12"], tot.loads["12"], tot.totalSqm, tot.totalLoads, tot.powerUnits, tot.runningMinutes, tot.totalLoads > 0 ? (tot.totalSqm / (tot.totalLoads * fullBedArea)) : 0]);
+    var ws = XLSX.utils.aoa_to_sheet(aoa); ws["!merges"] = merges;
+    ws["!cols"] = [{ wch: 13 }, { wch: 9 }, { wch: 8 }, { wch: 9 }, { wch: 8 }, { wch: 9 }, { wch: 8 }, { wch: 9 }, { wch: 8 }, { wch: 9 }, { wch: 8 }, { wch: 9 }, { wch: 8 }, { wch: 12 }, { wch: 12 }, { wch: 15 }, { wch: 15 }, { wch: 14 }];
+    var bdr = { top: { style: "thin", color: { rgb: "CBD5E1" } }, bottom: { style: "thin", color: { rgb: "CBD5E1" } }, left: { style: "thin", color: { rgb: "CBD5E1" } }, right: { style: "thin", color: { rgb: "CBD5E1" } } };
+    for (var r = 0; r <= 2; r++) for (var c = 0; c <= 17; c++) { var a = XLSX.utils.encode_cell({ r, c }); ws[a] = ws[a] || { t: "s", v: "" }; ws[a].s = { fill: { fgColor: { rgb: "FFFF00" } }, font: { name: "Arial", sz: 14, bold: true, color: { rgb: "0B2545" } }, alignment: { horizontal: "center", vertical: "center" }, border: bdr }; }
+    for (var r = 3; r <= 4; r++) for (var c = 0; c <= 17; c++) { var a = XLSX.utils.encode_cell({ r, c }); ws[a] = ws[a] || { t: "s", v: "" }; ws[a].s = { fill: { fgColor: { rgb: r === 3 ? "0B2545" : "1E3A8A" } }, font: { name: "Arial", sz: 10, bold: true, color: { rgb: "FFFFFF" } }, alignment: { horizontal: "center", vertical: "center", wrapText: true }, border: bdr }; }
+    return ws;
+}
+function downloadCurrentMonthExcel() {
+    if (!currentMonthRows.length) return showToast("Sheet is still loading.", "warn");
+    var ym = $("lmMonth").value, wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, buildStyledMonthWorksheet(ym, currentMonthRows, currentMonthTotals, getFullBedArea()), getMonthSheetTabName(ym));
+    XLSX.writeFile(wb, `${getCompanyFilePrefix()}_${getActiveDept().filePrefix}_Load_Report_${getMonthSheetTabName(ym)}.xlsx`);
+    showToast("Excel downloaded.", "success");
+}
+async function downloadAllMonthsWorkbook(btn) {
+    var orig = btn.innerText; btn.innerText = "Exporting..."; btn.disabled = true;
+    try {
+        const [prodSnap, lmSnap, allWOs] = await Promise.all([db.ref(deptPath("daily_production")).once("value"), db.ref(deptPath("load_monitoring")).once("value"), fetchMergedWorkOrders()]);
+        var dailyAll = prodSnap.val() || {}, lmAll = lmSnap.val() || {}, fullBed = getFullBedArea(), monthSet = new Set([$("lmMonth").value || getLocalDate().substring(0, 7)]);
+        Object.keys(dailyAll).forEach(dt => { if (dt.length >= 7) monthSet.add(dt.substring(0, 7)); }); Object.keys(lmAll).forEach(ym => { if (ym.length === 7) monthSet.add(ym); });
+        var wb = XLSX.utils.book_new();
+        Array.from(monthSet).sort().forEach(ym => { var b = buildMonthRecords(ym, dailyAll, allWOs, lmAll[ym] || {}, fullBed); XLSX.utils.book_append_sheet(wb, buildStyledMonthWorksheet(ym, b.rows, b.totals, fullBed), getMonthSheetTabName(ym)); });
+        XLSX.writeFile(wb, `${getCompanyFilePrefix()}_${getActiveDept().filePrefix}_Load_Report_All_Months_${getLocalDate()}.xlsx`);
+        showToast("Multi-month workbook downloaded.", "success");
+    } catch (e) { showToast("Export error: " + e.message, "error"); }
+    btn.innerText = orig; btn.disabled = false;
+}
+function downloadLoadMonitoringPDF() {
+    if (!currentMonthRows.length) return showToast("Sheet not loaded.", "warn");
+    var ym = $("lmMonth").value, tot = currentMonthTotals, doc = new window.jspdf.jsPDF("landscape", "mm", "a4");
+    var curY = drawExecutivePDFHeader(doc, `${getActiveDept().shortName.toUpperCase()} LOAD MONITORING REPORT`, getMonthDisplayTitle(ym), `Active Days: ${tot.workingDays}   |   Idle Days: ${tot.noProdDays}`);
+    curY = drawExecutiveKPICards(doc, curY, [{ label: "Total SQM", value: tot.totalSqm.toFixed(2), color: [15, 76, 129] }, { label: "Total Loads", value: tot.totalLoads, color: [22, 163, 74] }, { label: "Power Units", value: tot.powerUnits + " kWh", color: [124, 58, 237] }, { label: "Run Time", value: `${(tot.runningMinutes/60).toFixed(1)}h`, color: [234, 88, 12] }, { label: "Bed Util.", value: tot.avgBedUtil.toFixed(1) + "%", color: [8, 145, 178] }]);
+    var body = currentMonthRows.map(r => r.status === "NO PRODUCTION" && r.powerUnits <= 0 && r.runningMinutes <= 0
+        ? [formatMonitoringDateDisplay(r.date), { content: r.isSunday ? "NO PRODUCTION (SUNDAY)" : "NO PRODUCTION", colSpan: 17, styles: { halign: "center", textColor: [100, 116, 139] } }]
+        : [formatMonitoringDateDisplay(r.date), r.sqm["4"] || "-", r.loads["4"] || "-", r.sqm["5"] || "-", r.loads["5"] || "-", r.sqm["6"] || "-", r.loads["6"] || "-", r.sqm["8"] || "-", r.loads["8"] || "-", r.sqm["10"] || "-", r.loads["10"] || "-", r.sqm["12"] || "-", r.loads["12"] || "-", r.totalSqm.toFixed(2), r.totalLoads, r.powerUnits || "-", r.runningMinutes || "-", r.bedUtilization > 0 ? r.bedUtilization.toFixed(1) + "%" : "-"]);
+    body.push(["TOTAL", tot.sqm["4"].toFixed(2), tot.loads["4"], tot.sqm["5"].toFixed(2), tot.loads["5"], tot.sqm["6"].toFixed(2), tot.loads["6"], tot.sqm["8"].toFixed(2), tot.loads["8"], tot.sqm["10"].toFixed(2), tot.loads["10"], tot.sqm["12"].toFixed(2), tot.loads["12"], tot.totalSqm.toFixed(2), tot.totalLoads, tot.powerUnits, tot.runningMinutes, tot.avgBedUtil.toFixed(1) + "%"]);
+    doc.autoTable({ startY: curY, head: [[{ content: "DATE", rowSpan: 2 }, { content: "4MM", colSpan: 2 }, { content: "5MM", colSpan: 2 }, { content: "6MM", colSpan: 2 }, { content: "8MM", colSpan: 2 }, { content: "10MM", colSpan: 2 }, { content: "12MM", colSpan: 2 }, { content: "Total\nSQM", rowSpan: 2 }, { content: "Total\nLoads", rowSpan: 2 }, { content: "Power\nkWh", rowSpan: 2 }, { content: "Run\nMins", rowSpan: 2 }, { content: "Bed\nUtil %", rowSpan: 2 }], ["SQM", "LD", "SQM", "LD", "SQM", "LD", "SQM", "LD", "SQM", "LD", "SQM", "LD"]], body, theme: "grid", headStyles: { fillColor: [11, 37, 69], fontSize: 6.8, halign: "center" }, styles: { fontSize: 6.8, halign: "center", cellPadding: 1.3 } });
+    drawExecutivePDFFooter(doc, true);
+    doc.save(`${getCompanyFilePrefix()}_${getActiveDept().filePrefix}_Load_Report_${getMonthSheetTabName(ym)}.pdf`);
+    showToast("Load Monitoring PDF downloaded.", "success");
+}
+initAppShell({
+    pageId: "loadmon",
+    onReady: async () => {
+        var curYm = getLocalDate().substring(0, 7); $("lmMonth").value = curYm; $("lmBedArea").value = getFullBedArea();
+        try {
+            const [bedSnap, prodKeysSnap, lmKeysSnap] = await Promise.all([db.ref(companyPath(getActiveDept().bedSettingKey)).once("value"), db.ref(deptPath("daily_production")).once("value"), db.ref(deptPath("load_monitoring")).once("value")]);
+            if (bedSnap.val() && parseFloat(bedSnap.val()) > 1) { localStorage.setItem(deptStorageKey("fullBedArea"), bedSnap.val()); $("lmBedArea").value = bedSnap.val(); }
+            var mSet = new Set([curYm]);
+            if (prodKeysSnap.val()) Object.keys(prodKeysSnap.val()).forEach(dt => { if (dt.length >= 7) mSet.add(dt.substring(0, 7)); });
+            if (lmKeysSnap.val()) Object.keys(lmKeysSnap.val()).forEach(ym => { if (ym.length === 7) mSet.add(ym); });
+            allAvailableMonths = Array.from(mSet).sort();
+        } catch (e) { allAvailableMonths = [curYm]; }
+        await loadMonthSheet(true);
+    }
+});
+</script>
+</body>
+</html>

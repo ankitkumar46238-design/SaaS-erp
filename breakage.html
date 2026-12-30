@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<title>Breakage Log • GlassERP</title>
+</head>
+<body>
+<div class="wrap">
+    <div class="box">
+        <div class="page-hero">
+            <div><h2>Breakage Entry</h2><div class="subtitle">Record glass breakage with root-cause classification</div></div>
+            <span class="pill pill-red" id="liveBreakSqmPreview">Loss: 0.000 SQM</span>
+        </div>
+        <div class="row">
+            <div class="col"><label class="field-label" style="color:var(--danger);">Breakage Date *</label><input type="date" id="bdate" style="border-color:var(--danger);"></div>
+            <div class="col"><label class="field-label">Shift</label><select id="bshift"><option value="Day">Day Shift</option><option value="Night">Night Shift</option></select></div>
+            <div class="col"><label class="field-label">W.O. No. (Optional)</label><input id="bwo" list="bwoList" placeholder="e.g., 1042" autocomplete="off"><datalist id="bwoList"></datalist></div>
+            <div class="col"><label class="field-label">Glass Spec / Thickness</label><input id="bth" placeholder="e.g., 5MM Clear"></div>
+        </div>
+        <div class="row">
+            <div class="col"><label class="field-label">Height (mm) *</label><input id="bh" type="number" placeholder="e.g., 1200" oninput="previewBreakSqm()"></div>
+            <div class="col"><label class="field-label">Width (mm) *</label><input id="bw" type="number" placeholder="e.g., 600" oninput="previewBreakSqm()"></div>
+            <div class="col"><label class="field-label">Qty (Pcs) *</label><input id="bqty" type="number" value="1" min="1" oninput="previewBreakSqm()"></div>
+        </div>
+        <div class="row">
+            <div class="col" style="flex:2;">
+                <label class="field-label" id="brkReasonLabel" style="color:var(--primary-light);">Breakage Reason *</label>
+                <select id="breason">
+                    <optgroup id="brkCuttingGroup" label="CNC Cutting & Breaking Table" style="display:none;">
+                        <option value="CNC Scoring Wheel / Pressure Crack">CNC Scoring Wheel / Pressure Crack</option>
+                        <option value="Breaking Table Snap / Run-off Crack">Breaking Table Snap / Run-off Crack</option>
+                        <option value="Jumbo Sheet Loader / Crane Breakage">Jumbo Sheet Loader / Crane Breakage</option>
+                        <option value="Edge Chip / Corner Crack During Cutting">Edge Chip / Corner Crack During Cutting</option>
+                        <option value="Wrong Size / Miscut Rejection">Wrong Size / Miscut Rejection</option>
+                        <option value="Internal Glass Stress / Inclusion Crack">Internal Glass Stress / Inclusion Crack</option>
+                    </optgroup>
+                    <optgroup id="brkFurnaceGroup" label="Furnace & Thermal Chamber">
+                        <option value="Furnace Burst / Explosion (Inside Chamber)">Furnace Burst / Explosion (Inside Chamber)</option>
+                        <option value="Thermal Shock (Overheating)">Thermal Shock (Overheating)</option>
+                        <option value="Under-Heating / Insufficient Soaking Time">Under-Heating / Insufficient Soaking Time</option>
+                        <option value="Uneven Top/Bottom Heating (Heater / SSR / TC Fault)">Uneven Top/Bottom Heating (Heater / SSR / TC Fault)</option>
+                        <option value="Ceramic Roller Jam / Stoppage Inside Furnace">Ceramic Roller Jam / Stoppage Inside Furnace</option>
+                        <option value="Power Failure / Emergency Unload Break">Power Failure / Emergency Unload Break</option>
+                        <option value="Convection Imbalance / Bowing Hit">Convection Imbalance / Bowing Hit</option>
+                        <option value="Roller Surface Scratch Thermal Break">Roller Surface Scratch Thermal Break</option>
+                    </optgroup>
+                    <optgroup label="Quenching & Cooling Section">
+                        <option value="Quenching Burst (Air Pressure Surge)">Quenching Burst (Air Pressure Surge)</option>
+                        <option value="Uneven Quench Cooling / Nozzle Imbalance">Uneven Quench Cooling / Nozzle Imbalance</option>
+                        <option value="Quench Transfer Hit / Encoder Fault">Quench Transfer Hit / Encoder Fault</option>
+                        <option value="Low-E / Coated Glass Quench Stress Break">Low-E / Coated Glass Quench Stress Break</option>
+                    </optgroup>
+                    <optgroup label="Pre-Processing & Edge Defects">
+                        <option value="Micro Edge Chip / Poor Polishing">Micro Edge Chip / Poor Polishing</option>
+                        <option value="Hole / Cutout Stress Crack">Hole / Cutout Stress Crack</option>
+                        <option value="Sharp Corner / Notch Crack">Sharp Corner / Notch Crack</option>
+                        <option value="Deep Scratch / Shell Chip">Deep Scratch / Shell Chip</option>
+                        <option value="Raw Glass Defect (Nickel Sulfide / Inclusion)">Raw Glass Defect (Nickel Sulfide / Inclusion)</option>
+                    </optgroup>
+                    <optgroup label="Washing, Loading & Handling">
+                        <option value="Washing Machine Break / Brush Jam">Washing Machine Break / Brush Jam</option>
+                        <option value="Loading Table Impact / Handling Damage">Loading Table Impact / Handling Damage</option>
+                        <option value="Unloading Table Crack / Rack Hit">Unloading Table Crack / Rack Hit</option>
+                        <option value="Suction Cup / Crane Drop">Suction Cup / Crane Drop</option>
+                        <option value="Packing / Stacking Pressure Crack">Packing / Stacking Pressure Crack</option>
+                    </optgroup>
+                    <optgroup label="Operational & Quality Control">
+                        <option value="Wrong Size Cut / Dimension Mismatch">Wrong Size Cut / Dimension Mismatch</option>
+                        <option value="Wrong Glass Type / Thickness Mixed">Wrong Glass Type / Thickness Mixed</option>
+                        <option value="Fragmentation Test / QC Sample (IS 2553)">Fragmentation Test / QC Sample (IS 2553)</option>
+                        <option value="Other (Specify in Notes)">Other (Specify in Notes)</option>
+                    </optgroup>
+                </select>
+            </div>
+            <div class="col" style="flex:1.5;"><label class="field-label">Notes (Optional)</label><input id="bremark" placeholder="Additional details..."></div>
+        </div>
+        <button type="button" class="red" onclick="saveBreakage(event)" style="margin-top:6px; padding:13px;">Save Breakage Entry</button>
+    </div>
+
+    <div class="box">
+        <div class="page-hero">
+            <div><h2>Breakage History &amp; Analytics</h2><div class="subtitle">Review records by date range and export PDF or Excel</div></div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="red btn-sm" onclick="exportBreakagePDF()">Export PDF</button>
+                <button type="button" class="blue btn-sm" onclick="exportBreakageExcel()">Export Excel</button>
+            </div>
+        </div>
+        <div class="row" style="align-items:flex-end;">
+            <div class="col"><label class="field-label">From Date</label><input type="date" id="bFromDate" onchange="viewBreakage()"></div>
+            <div class="col"><label class="field-label">To Date</label><input type="date" id="bToDate" onchange="viewBreakage()"></div>
+            <div class="col"><button type="button" class="dark" onclick="viewBreakage()">Load Log</button></div>
+        </div>
+        <div class="kpi-grid" style="margin-top:12px;">
+            <div class="kpi-card" style="--kpi-color:#dc2626;"><div class="kpi-label">Total Breakage Pcs</div><div class="kpi-val" id="logTotQty">0</div></div>
+            <div class="kpi-card" style="--kpi-color:#ea580c;"><div class="kpi-label">Total Loss Area</div><div class="kpi-val" id="logTotSqm">0.000</div><div class="kpi-sub">SQM</div></div>
+            <div class="kpi-card" style="--kpi-color:#7c3aed;"><div class="kpi-label">Incidents Logged</div><div class="kpi-val" id="logEntries">0</div></div>
+        </div>
+        <div id="reasonBreakdown" class="chip-row"></div>
+        <div class="table-container">
+            <table><thead><tr><th>Date</th><th>Shift</th><th>W.O. No.</th><th>Size (mm)</th><th>Spec / Thick</th><th>Qty</th><th>SQM</th><th>Reason &amp; Notes</th><th>Action</th></tr></thead><tbody id="breakListBody"><tr><td colspan="9">Loading...</td></tr></tbody></table>
+        </div>
+    </div>
+</div>
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script>
+var currentBreakageRows = [];
+function populateBreakageWOs() {
+    var dl = $("bwoList"); if (!dl) return; dl.innerHTML = "";
+    Object.keys(window.liveStatsData).forEach(k => { var d = window.liveStatsData[k]; if (d && d.woNo) { var opt = document.createElement("option"); opt.value = d.woNo; opt.label = d.customer || ""; dl.appendChild(opt); } });
+}
+function previewBreakSqm() {
+    $("liveBreakSqmPreview").innerText = "Loss: " + (((parseFloat($("bh").value) || 0) * (parseFloat($("bw").value) || 0) * (parseInt($("bqty").value, 10) || 0)) / 1000000).toFixed(3) + " SQM";
+}
+function saveBreakage(event) {
+    var bDate = $("bdate").value, h = parseFloat($("bh").value) || 0, w = parseFloat($("bw").value) || 0, q = parseInt($("bqty").value, 10) || 0;
+    if (!bDate) return showToast("Select a breakage date.", "error");
+    if (h <= 0 || w <= 0 || q <= 0) return showToast("Enter valid height, width, and quantity.", "error");
+    var btn = event.target, orig = btn.innerText; btn.innerText = "Saving..."; btn.disabled = true;
+    db.ref(deptPath("breakage/" + Date.now())).set({ date: bDate, shift: $("bshift").value || "Day", wo: $("bwo").value.trim(), h, w, th: $("bth").value.trim() || "-", qty: q, sqm: ((h * w * q) / 1000000).toFixed(3), reason: $("breason").value, remark: $("bremark").value.trim(), loggedAt: Date.now() }).then(() => {
+        showToast(`Breakage saved for ${bDate}.`, "success");
+        if (bDate < $("bFromDate").value) $("bFromDate").value = bDate;
+        if (bDate > $("bToDate").value) $("bToDate").value = bDate;
+        $("bwo").value = ""; $("bh").value = ""; $("bw").value = ""; $("bqty").value = "1"; $("bth").value = ""; $("bremark").value = "";
+        previewBreakSqm(); viewBreakage(); btn.innerText = orig; btn.disabled = false;
+    }).catch(err => { showToast("Error: " + err.message, "error"); btn.innerText = orig; btn.disabled = false; });
+}
+function viewBreakage() {
+    var fDate = $("bFromDate").value || getLocalDate(), tDate = $("bToDate").value || fDate;
+    if (fDate > tDate) return showToast("From Date cannot be after To Date.", "warn");
+    $("breakListBody").innerHTML = "<tr><td colspan='9'>Loading...</td></tr>";
+    db.ref(deptPath("breakage")).orderByChild("date").startAt(fDate).endAt(tDate).once("value").then(snap => {
+        var rows = [], totQ = 0, totS = 0, reasonMap = {};
+        snap.forEach(c => {
+            var d = c.val(); if (!d) return;
+            var q = parseInt(d.qty, 10) || 0, sq = parseFloat(d.sqm) || (((parseFloat(d.h) || 0) * (parseFloat(d.w) || 0) * q) / 1000000);
+            totQ += q; totS += sq; reasonMap[d.reason || "Other"] = (reasonMap[d.reason || "Other"] || 0) + q;
+            rows.push({ key: c.key, ...d, qty: q, sqmNum: sq });
+        });
+        rows.sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.loggedAt || 0) - (a.loggedAt || 0));
+        currentBreakageRows = rows;
+        $("logTotQty").innerText = totQ; $("logTotSqm").innerText = totS.toFixed(3); $("logEntries").innerText = rows.length;
+        $("reasonBreakdown").innerHTML = Object.keys(reasonMap).sort((a, b) => reasonMap[b] - reasonMap[a]).map(r => `<span class="pill pill-red" style="font-size:11.5px; padding:5px 10px;">${sanitize(r)}: <b>${reasonMap[r]} Pcs</b></span>`).join("");
+        $("breakListBody").innerHTML = rows.map(d => `<tr><td><b>${sanitize(d.date)}</b></td><td><span class="pill ${d.shift === "Night" ? "pill-purple" : "pill-orange"}">${sanitize(d.shift || "Day")}</span></td><td>${sanitize(d.wo || "-")}</td><td><b>${d.h} x ${d.w}</b></td><td>${sanitize(d.th || "-")}</td><td style="color:#dc2626; font-weight:900;">${d.qty}</td><td>${d.sqmNum.toFixed(3)}</td><td style="text-align:left; font-size:12.5px;"><b>${sanitize(d.reason)}</b>${d.remark ? `<div style="color:var(--muted); font-size:11.5px;">Note: ${sanitize(d.remark)}</div>` : ""}</td><td><button type="button" class="red btn-sm" onclick="deleteBreakage('${escapeJsArg(d.key)}')">Delete</button></td></tr>`).join("") || `<tr><td colspan="9" style="color:var(--muted); padding:20px;">No breakage recorded between ${fDate} and ${tDate}.</td></tr>`;
+    });
+}
+async function deleteBreakage(key) {
+    if (await erpConfirm("Delete this breakage record permanently?", "Delete Record")) {
+        db.ref(deptPath("breakage/" + key)).remove().then(() => { showToast("Breakage record deleted.", "info"); viewBreakage(); });
+    }
+}
+function exportBreakagePDF() {
+    if (!currentBreakageRows.length) return showToast("No breakage records to export.", "warn");
+    var fDate = $("bFromDate").value, tDate = $("bToDate").value, doc = new window.jspdf.jsPDF("l", "mm", "a4");
+    var totQ = currentBreakageRows.reduce((s, r) => s + r.qty, 0), totS = currentBreakageRows.reduce((s, r) => s + r.sqmNum, 0);
+    var curY = drawExecutivePDFHeader(doc, getActiveDept().shortName.toUpperCase() + " BREAKAGE REPORT", `Period: ${fDate} to ${tDate}   |   Incidents: ${currentBreakageRows.length}`, `Total Loss: ${totQ} Pcs (${totS.toFixed(3)} SQM)`);
+    curY = drawExecutiveKPICards(doc, curY, [{ label: "Total Breakage", value: totQ + " Pcs", color: [220, 38, 38] }, { label: "Area Loss", value: totS.toFixed(3) + " SQM", color: [234, 88, 12] }, { label: "Incidents", value: currentBreakageRows.length, color: [124, 58, 237] }, { label: "Equiv. Furnace Loads", value: (totS / EFFECTIVE_BED_AREA).toFixed(2), color: [15, 76, 129] }]);
+    doc.autoTable({ startY: curY, head: [["Date", "Shift", "W.O. No.", "Size (mm)", "Spec / Thick", "Qty", "SQM", "Reason"]], body: currentBreakageRows.map(r => [r.date, r.shift || "Day", r.wo || "-", `${r.h} x ${r.w}`, r.th || "-", r.qty, r.sqmNum.toFixed(3), r.reason + (r.remark ? " | " + r.remark : "")]), theme: "grid", headStyles: { fillColor: [185, 28, 28], halign: "center", fontSize: 8.5 }, styles: { fontSize: 8.2, halign: "center" }, columnStyles: { 7: { halign: "left" }, 5: { fontStyle: "bold", textColor: [220, 38, 38] } } });
+    drawExecutivePDFFooter(doc, true);
+    doc.save(`${getCompanyFilePrefix()}_${getActiveDept().filePrefix}_Breakage_${fDate}_to_${tDate}.pdf`);
+    showToast("Breakage PDF downloaded.", "success");
+}
+function exportBreakageExcel() {
+    if (!currentBreakageRows.length) return showToast("No breakage records to export.", "warn");
+    var fDate = $("bFromDate").value, tDate = $("bToDate").value;
+    var wsData = [["Date", "Shift", "W.O. No.", "Height (mm)", "Width (mm)", "Thickness / Spec", "Qty", "SQM", "Reason", "Notes"]];
+    currentBreakageRows.forEach(r => wsData.push([r.date, r.shift || "Day", r.wo || "", r.h, r.w, r.th || "", r.qty, parseFloat(r.sqmNum.toFixed(3)), r.reason, r.remark || ""]));
+    var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(wsData), "Breakage_Log");
+    XLSX.writeFile(wb, `${getCompanyFilePrefix()}_${getActiveDept().filePrefix}_Breakage_${fDate}_to_${tDate}.xlsx`);
+    showToast("Breakage Excel downloaded.", "success");
+}
+initAppShell({
+    pageId: "breakage",
+    onOrdersUpdate: populateBreakageWOs,
+    onReady: () => {
+        var today = getLocalDate(); $("bdate").value = today; $("bFromDate").value = today; $("bToDate").value = today;
+        if (isCuttingDept()) { $("brkReasonLabel").innerText = "Cutting Breakage Reason *"; $("brkCuttingGroup").style.display = ""; $("brkFurnaceGroup").style.display = "none"; }
+        viewBreakage();
+    }
+});
+</script>
+</body>
+</html>

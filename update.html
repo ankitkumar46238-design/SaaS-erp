@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<title>Update Production • GlassERP</title>
+</head>
+<body>
+<div class="wrap">
+    <div class="box">
+        <div class="page-hero">
+            <div>
+                <h2>Update Production</h2>
+                <div class="subtitle">Log daily output by work order with automatic Load Sheet sync</div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <span class="pill pill-green" id="liveAddingPill">Current Entry: 0 Pcs &bull; 0.000 SQM</span>
+                <a href="load-monitoring.html" class="btn purple btn-sm">Load Sheet</a>
+                <a href="pending.html" class="btn red btn-sm">View WIP</a>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col"><label class="field-label" style="color:var(--warning);">Production Date</label><input type="date" id="updateDate" onchange="checkSavedHours()"></div>
+            <div class="col"><label class="field-label" style="color:var(--primary-light);">Working Hours</label><input type="number" id="workingHours" step="0.5" placeholder="e.g., 12"></div>
+            <div class="col"><label class="field-label" style="color:var(--purple);">Power Units (kWh - Opt.)</label><input type="number" id="powerUnitsToday" step="1" placeholder="e.g., 1450"></div>
+            <div class="col" style="flex:2;"><label class="field-label">Select Pending W.O. No.</label><input id="searchUpdateTxt" list="woList" placeholder="Type or select W.O. No..." oninput="searchOrderForUpdate(false)"><datalist id="woList"></datalist></div>
+        </div>
+        <div id="updateStatus" style="margin:8px 0; font-size:13.5px; font-weight:700; color:var(--primary-light);"></div>
+        <div id="updateOrderContainer" class="hide" style="margin-top:14px;">
+            <div class="row">
+                <div class="col"><label class="field-label">W.O. No.</label><input id="updWoNo" readonly class="readonly-bg"></div>
+                <div class="col" style="flex:2;"><label class="field-label">Customer</label><input id="updCustomer" readonly class="readonly-bg"></div>
+            </div>
+            <div class="table-container">
+                <table id="updateTable">
+                    <thead><tr><th>S.No.</th><th>Glass Spec</th><th>Size (mm)</th><th>Total</th><th>Previously Produced</th><th>Pending</th><th style="background:rgba(37,99,235,0.12); color:var(--primary-light);">Produced Qty</th></tr></thead>
+                    <tbody id="updTbody"></tbody>
+                </table>
+            </div>
+            <div class="row" style="margin-top:16px;">
+                <div class="col"><button type="button" class="blue" onclick="completeAllUpdate()">Fill All Pending</button></div>
+                <div class="col"><button type="button" class="green" onclick="submitUpdateOrder(event)">Save Production</button></div>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script>
+function loadWoSuggestions() {
+    let dl = $("woList"); if (!dl) return; dl.innerHTML = "";
+    Object.keys(window.liveStatsData).forEach(k => {
+        let d = window.liveStatsData[k];
+        if (d && d.status !== "Completed" && d.status !== "Dispatched") {
+            let opt = document.createElement("option"); opt.value = d.woNo; opt.label = `${d.customer || "N/A"} (Pending: ${d.pending || 0})`; dl.appendChild(opt);
+        }
+    });
+}
+function checkSavedHours() {
+    var dv = $("updateDate").value;
+    if (dv === getLocalDate()) {
+        $("workingHours").value = localStorage.getItem(deptStorageKey("workDate")) === dv ? (localStorage.getItem(deptStorageKey("workHours")) || "") : "";
+        $("powerUnitsToday").value = localStorage.getItem(deptStorageKey("powerDate")) === dv ? (localStorage.getItem(deptStorageKey("powerUnits")) || "") : "";
+    } else { $("workingHours").value = ""; $("powerUnitsToday").value = ""; }
+}
+function searchOrderForUpdate(forceLoad) {
+    var val = $("searchUpdateTxt").value.trim(); if (!val) return;
+    if (!forceLoad && !Array.from(document.querySelectorAll("#woList option")).some(o => o.value === val)) { $("updateStatus").innerText = ""; return; }
+    $("updateStatus").innerText = "Loading order...";
+    fetchSingleMergedOrder(sanitizeKey(val)).then(d => {
+        if (!d || d.status === "Completed" || d.status === "Dispatched") { $("updateStatus").innerText = "Order not found or already completed."; $("updateOrderContainer").classList.add("hide"); return; }
+        $("updateStatus").innerText = "Order loaded. Enter produced quantities below.";
+        $("updateOrderContainer").classList.remove("hide");
+        $("updWoNo").value = d.woNo; $("updCustomer").value = d.customer || "";
+        var groups = {}, itemsArr = Array.isArray(d.items) ? d.items : Object.values(d.items || {});
+        itemsArr.forEach((it, idx) => { var sp = (it.spec || "UNKNOWN").toUpperCase(); if (!groups[sp]) groups[sp] = []; groups[sp].push({ ...it, originalIndex: idx }); });
+        var html = "", gTot = 0, gDone = 0, gPend = 0;
+        for (var sp in groups) {
+            html += `<tr style="background:var(--primary); color:#fff; font-weight:800;"><td colspan="7" style="padding:7px;">${sanitize(sp)}</td></tr>`;
+            var sQ = 0, sD = 0, sP = 0;
+            groups[sp].forEach(it => {
+                var q = parseInt(it.qty, 10) || 0, p = parseInt(it.prod, 10) || 0, pend = Math.max(0, q - p), area = ((parseFloat(it.h) || 0) * (parseFloat(it.w) || 0)) / 1000000;
+                sQ += q; sD += p; sP += pend; gTot += q; gDone += p; gPend += pend;
+                html += `<tr style="background:${pend === 0 ? "rgba(22,163,74,0.12)" : ""};"><td><b>${sanitize(it.sn)}</b></td><td style="font-size:12px; font-weight:700;">${sanitize(it.spec)}</td><td><b>${it.h} x ${it.w}</b></td><td><b>${q}</b></td><td id="row_done_${it.originalIndex}" style="color:#16a34a; font-weight:800;">${p}</td><td id="row_pend_${it.originalIndex}" style="color:#dc2626; font-weight:800;">${pend}</td>
+                    <td><div style="display:flex; align-items:center; justify-content:center; gap:5px;">
+                        ${pend > 0 ? `<button type="button" class="red" style="width:32px; height:32px; padding:0;" onclick="stepProd(this,-1)">-</button>` : ""}
+                        <input type="number" class="upd-today-prod" data-idx="${it.originalIndex}" data-max="${pend}" data-base-done="${p}" data-area="${area}" value="0" min="0" max="${pend}" oninput="liveUpdate()" style="width:54px; height:32px; padding:2px;" ${pend === 0 ? "disabled" : ""}>
+                        ${pend > 0 ? `<button type="button" class="blue" style="width:32px; height:32px; padding:0;" onclick="stepProd(this,1)">+</button><button type="button" class="green" style="width:auto; height:32px; padding:0 9px; font-size:11.5px;" onclick="setMaxProd(this,${pend})">Fill Max</button>` : ""}
+                    </div></td></tr>`;
+            });
+            html += `<tr style="background:var(--surface-2); font-weight:800;"><td colspan="3" style="text-align:right;">${sanitize(sp)} TOTAL:</td><td>${sQ}</td><td style="color:#16a34a;">${sD}</td><td style="color:#dc2626;">${sP}</td><td>-</td></tr>`;
+        }
+        html += `<tr style="background:rgba(37,99,235,0.12); font-weight:900;"><td colspan="3" style="text-align:right;">GRAND TOTAL:</td><td>${gTot}</td><td id="grand_total_done" style="color:#16a34a;">${gDone}</td><td id="grand_total_pend" style="color:#dc2626;">${gPend}</td><td>-</td></tr>`;
+        $("updTbody").innerHTML = html; liveUpdate();
+    });
+}
+function stepProd(btn, d) { var inp = btn.parentElement.querySelector(".upd-today-prod"), max = parseInt(inp.getAttribute("data-max"), 10) || 0; inp.value = Math.max(0, Math.min(max, (parseInt(inp.value, 10) || 0) + d)); liveUpdate(); }
+function setMaxProd(btn, max) { btn.parentElement.querySelector(".upd-today-prod").value = max; liveUpdate(); }
+function liveUpdate() {
+    let tDone = 0, tPend = 0, addPcs = 0, addSqm = 0;
+    document.querySelectorAll(".upd-today-prod").forEach(inp => {
+        let max = parseInt(inp.getAttribute("data-max"), 10) || 0, base = parseInt(inp.getAttribute("data-base-done"), 10) || 0, area = parseFloat(inp.getAttribute("data-area")) || 0, idx = inp.getAttribute("data-idx");
+        let val = Math.max(0, Math.min(max, parseInt(inp.value, 10) || 0)); inp.value = val;
+        if ($("row_done_" + idx)) $("row_done_" + idx).innerText = base + val;
+        if ($("row_pend_" + idx)) $("row_pend_" + idx).innerText = max - val;
+        tDone += base + val; tPend += max - val; addPcs += val; addSqm += val * area;
+    });
+    if ($("grand_total_done")) $("grand_total_done").innerText = tDone;
+    if ($("grand_total_pend")) $("grand_total_pend").innerText = tPend;
+    if ($("liveAddingPill")) $("liveAddingPill").innerText = `Current Entry: ${addPcs} Pcs • ${addSqm.toFixed(3)} SQM`;
+}
+async function completeAllUpdate() {
+    var inputs = document.querySelectorAll(".upd-today-prod");
+    if (!inputs.length || !(await erpConfirm("Fill all remaining pending quantities?", "Fill All Pending"))) return;
+    inputs.forEach(inp => { if (!inp.disabled) inp.value = inp.getAttribute("data-max"); }); liveUpdate();
+}
+function submitUpdateOrder(event) {
+    const wo = $("updWoNo").value.trim(), woKey = sanitizeKey(wo), selectedDate = $("updateDate").value, hours = parseFloat($("workingHours").value) || 0;
+    if (!selectedDate) return showToast("Select a production date.", "error");
+    if (hours <= 0) return showToast("Enter working hours.", "error");
+    localStorage.setItem(deptStorageKey("workDate"), getLocalDate()); localStorage.setItem(deptStorageKey("workHours"), hours);
+    let userInputs = [];
+    document.querySelectorAll(".upd-today-prod").forEach(inp => { let v = parseInt(inp.value, 10) || 0; if (v > 0) userInputs.push({ idx: parseInt(inp.getAttribute("data-idx"), 10), val: v }); });
+    if (!userInputs.length) return showToast("Enter at least one produced quantity.", "warn");
+    var btn = event.target, orig = btn.innerText; btn.innerText = "Saving..."; btn.disabled = true;
+    saveDeptProductionTransaction(woKey, userInputs, (err, comm) => {
+        if (err || !comm) { showToast("Save failed.", "error"); btn.innerText = orig; btn.disabled = false; return; }
+        let tot = 0, dayItems = [];
+        userInputs.forEach(ui => { if (ui.appliedVal > 0) { dayItems.push({ idx: ui.idx, sn: ui.sn, spec: ui.spec, qToday: ui.appliedVal, sToday: parseFloat(((ui.h * ui.w * ui.appliedVal) / 1000000).toFixed(3)) }); tot += ui.appliedVal; } });
+        db.ref(deptPath("daily_production/" + selectedDate + "/" + woKey)).transaction(ps => {
+            let ex = ps || { qty: 0, sTotal: 0, itemDetails: [] };
+            ex.qty = (parseInt(ex.qty, 10) || 0) + tot;
+            ex.sTotal = ((parseFloat(ex.sTotal) || 0) + dayItems.reduce((a, b) => a + b.sToday, 0)).toFixed(3);
+            ex.hours = hours; ex.itemDetails = (ex.itemDetails || []).concat(dayItems); ex.timestamp = Date.now(); ex.woNo = wo;
+            return ex;
+        }, () => {
+            var pUnits = $("powerUnitsToday").value.trim();
+            if (pUnits && parseFloat(pUnits) > 0) { localStorage.setItem(deptStorageKey("powerDate"), getLocalDate()); localStorage.setItem(deptStorageKey("powerUnits"), pUnits); }
+            syncLoadMonitoringForDate(selectedDate, { powerUnits: pUnits, hours: hours });
+            showToast(`${tot} Pcs saved and Load Sheet synced.`, "success");
+            $("searchUpdateTxt").value = ""; $("updTbody").innerHTML = ""; $("updateOrderContainer").classList.add("hide");
+            $("liveAddingPill").innerText = "Current Entry: 0 Pcs • 0.000 SQM";
+            btn.innerText = orig; btn.disabled = false;
+        });
+    });
+}
+initAppShell({
+    pageId: "update",
+    onOrdersUpdate: loadWoSuggestions,
+    onReady: () => {
+        $("updateDate").value = getLocalDate(); checkSavedHours();
+        $("workingHours").addEventListener("input", function() { localStorage.setItem(deptStorageKey("workDate"), getLocalDate()); localStorage.setItem(deptStorageKey("workHours"), this.value); });
+        var woParam = new URLSearchParams(window.location.search).get("wo");
+        if (woParam) { $("searchUpdateTxt").value = woParam; searchOrderForUpdate(true); }
+    }
+});
+</script>
+</body>
+</html>

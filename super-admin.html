@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Super Admin Console • GlassERP Cloud</title>
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+</head>
+<body>
+<div id="toastContainer"></div>
+<div class="header" style="background:linear-gradient(135deg,#1e1b4b 0%,#4c1d95 55%,#7c3aed 100%);">
+    <div class="header-left"><a href="index.html" class="icon-btn" title="Open ERP">&larr;</a></div>
+    <div class="header-brand"><div class="title">GlassERP Cloud — Super Admin</div><div class="sub">Multi-Tenant SaaS Control Console &bull; v1.0</div></div>
+    <div class="header-right">
+        <button type="button" class="icon-btn" id="themeBtn" onclick="toggleDarkMode()" title="Toggle Theme">Theme</button>
+        <button type="button" class="icon-btn" onclick="logout()" title="Sign Out">Exit</button>
+    </div>
+</div>
+
+<div class="wrap">
+    <!-- Auth / Unauthorized Gate -->
+    <div class="box" id="saGate" style="max-width:520px; margin:35px auto; text-align:center;">
+        <h2 style="margin:0 0 8px;">Super Admin Verification</h2>
+        <p id="saGateMsg" style="font-size:13.5px; color:var(--muted);">Checking super administrator permissions...</p>
+        <div id="saUidBox" class="hide" style="margin:14px 0; background:var(--surface-2); border:1px solid var(--border); padding:12px; border-radius:12px; text-align:left;">
+            <div style="font-size:11px; font-weight:800; color:var(--muted); text-transform:uppercase;">Your Firebase UID</div>
+            <div id="saUidValue" style="font-family:monospace; font-size:12.5px; word-break:break-all; margin:6px 0 10px;"></div>
+            <button type="button" class="blue btn-sm" onclick="copyTextFallback($('saUidValue').innerText, 'UID copied.')">Copy UID</button>
+        </div>
+        <div id="saLoginActions" class="hide" style="margin-top:14px;">
+            <a href="login.html" class="btn green">Sign In</a>
+        </div>
+    </div>
+
+    <!-- Main Super Admin Console -->
+    <div id="saMain" class="hide">
+        <div class="kpi-grid">
+            <div class="kpi-card" style="--kpi-color:#4f46e5;"><div class="kpi-label">Total Companies</div><div class="kpi-val" id="saTotComp">0</div></div>
+            <div class="kpi-card" style="--kpi-color:#16a34a;"><div class="kpi-label">Active Subscriptions</div><div class="kpi-val" id="saActComp">0</div></div>
+            <div class="kpi-card" style="--kpi-color:#dc2626;"><div class="kpi-label">Suspended / Expired</div><div class="kpi-val" id="saSuspComp">0</div></div>
+            <div class="kpi-card" style="--kpi-color:#0891b2;"><div class="kpi-label">Registered Users</div><div class="kpi-val" id="saTotUsers">0</div></div>
+        </div>
+
+        <!-- Create New Company Tenant -->
+        <div class="box">
+            <div class="page-hero">
+                <div><h2>Create New Company Tenant</h2><div class="subtitle">Onboard a new glass factory workspace and generate a unique signup link</div></div>
+            </div>
+            <div class="row">
+                <div class="col" style="flex:1.5;"><label class="field-label">Company Name *</label><input id="ncName" placeholder="e.g., APEX GLASS INDUSTRIES"></div>
+                <div class="col"><label class="field-label">Company Code *</label><input id="ncCode" placeholder="e.g., APEX01" style="text-transform:uppercase;"></div>
+                <div class="col"><label class="field-label">Plan</label><select id="ncPlan"><option value="Starter">Starter</option><option value="Pro" selected>Pro</option><option value="Enterprise">Enterprise</option></select></div>
+                <div class="col"><label class="field-label">Plan Expiry *</label><input type="date" id="ncExpiry"></div>
+            </div>
+            <div class="row">
+                <div class="col"><label class="field-label">Address Line 1</label><input id="ncAddr1" placeholder="Street / Industrial Area"></div>
+                <div class="col"><label class="field-label">City / State / PIN</label><input id="ncAddr2" placeholder="City, State - PIN"></div>
+                <div class="col"><label class="field-label">GSTIN</label><input id="ncGstin" placeholder="GST Number"></div>
+                <div class="col"><label class="field-label">Operations Admin Name</label><input id="ncAdminName" placeholder="Plant Manager"></div>
+            </div>
+            <div class="row">
+                <div class="col"><label class="field-label">Furnace Label</label><input id="ncFurnace" value="8x14 FT FURNACE"></div>
+                <div class="col"><label class="field-label">Effective Bed Area (SQM)</label><input type="number" step="0.001" id="ncEffBed" value="7.2835"></div>
+                <div class="col"><label class="field-label">Full Bed Area (SQM)</label><input type="number" step="0.001" id="ncFullBed" value="10.405"></div>
+                <div class="col"><label class="field-label">Primary Brand Color</label><input type="color" id="ncColor" value="#0b3b66" style="height:44px; padding:4px;"></div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin:8px 0 14px;">
+                <label class="sticker-check"><input type="checkbox" id="ncDeptTemp" checked> Tempering Dept</label>
+                <label class="sticker-check"><input type="checkbox" id="ncDeptCut" checked> Cutting Dept</label>
+                <label class="sticker-check"><input type="checkbox" id="ncOffice" checked> Office Module (PI / W.O.)</label>
+            </div>
+            <button type="button" class="purple" onclick="createTenant()">Create Company Workspace</button>
+            <div id="ncResultBox" class="hide" style="margin-top:12px; padding:12px; background:var(--success-bg); border:1px solid var(--success); border-radius:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                <div style="font-size:13px; font-weight:700;" id="ncResultText"></div>
+                <button type="button" class="green btn-sm" id="ncCopyBtn">Copy Invite Link</button>
+            </div>
+        </div>
+
+        <!-- Companies Directory -->
+        <div class="box">
+            <div class="page-hero">
+                <div><h2>Registered Companies</h2><div class="subtitle">Activate, suspend, extend expiry dates, or copy onboarding links</div></div>
+                <input id="saSearch" placeholder="Search company name or code..." oninput="renderCompanies()" style="width:260px; max-width:100%; margin:0;">
+            </div>
+            <div id="saCompanyList" style="display:flex; flex-direction:column; gap:10px;"></div>
+        </div>
+    </div>
+</div>
+
+<script src="core.js"></script>
+<script>
+var allCompanies = {}, userCountsByCompany = {};
+
+function renderCompanies() {
+    var q = ($("saSearch").value || "").trim().toLowerCase(), keys = Object.keys(allCompanies);
+    var act = 0, susp = 0, html = "";
+    keys.forEach(cid => {
+        var c = allCompanies[cid], p = (c && c.profile) || {};
+        var valid = isSubscriptionValid(p);
+        if (valid) act++; else susp++;
+        if (q && !(p.name || "").toLowerCase().includes(q) && !(p.code || "").toLowerCase().includes(q)) return;
+        var col = valid ? "#16a34a" : "#dc2626", inviteUrl = `${window.location.origin}/login.html?co=${encodeURIComponent(p.code || "")}`;
+        html += `<div style="background:var(--surface-2); border:1px solid var(--border); border-left:5px solid ${col}; border-radius:13px; padding:15px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+                <div>
+                    <b style="font-size:15.5px; color:var(--primary-light);">${sanitize(p.name || cid)}</b>
+                    <span class="pill pill-blue" style="margin-left:6px;">Code: ${sanitize(p.code || "-")}</span>
+                    <span class="pill ${valid ? "pill-green" : "pill-red"}" style="margin-left:4px;">${valid ? "Active" : "Suspended / Expired"}</span>
+                    <div style="font-size:12px; color:var(--muted); margin-top:4px;">Plan: <b>${sanitize(p.plan || "Pro")}</b> &bull; Expiry: <b>${sanitize(p.planExpiry || "-")}</b> &bull; Users: <b>${userCountsByCompany[cid] || 0}</b> &bull; Office: <b>${p.officeEnabled === false ? "OFF" : "ON"}</b></div>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="blue btn-sm" onclick="copyTextFallback('${escapeJsArg(inviteUrl)}', 'Onboarding link copied.')">Copy Invite Link</button>
+                    <button type="button" class="teal btn-sm" onclick="extendExpiry('${escapeJsArg(cid)}', 30)">+30 Days</button>
+                    <button type="button" class="purple btn-sm" onclick="extendExpiry('${escapeJsArg(cid)}', 365)">+1 Year</button>
+                    <button type="button" class="gray btn-sm" onclick="toggleOfficeModule('${escapeJsArg(cid)}', ${p.officeEnabled === false ? "true" : "false"})">${p.officeEnabled === false ? "Enable Office" : "Disable Office"}</button>
+                    <button type="button" class="${p.isActive === false ? "green" : "red"} btn-sm" onclick="toggleActive('${escapeJsArg(cid)}', ${p.isActive === false ? "true" : "false"})">${p.isActive === false ? "Activate" : "Suspend"}</button>
+                </div>
+            </div>
+        </div>`;
+    });
+    $("saTotComp").innerText = keys.length; $("saActComp").innerText = act; $("saSuspComp").innerText = susp;
+    $("saCompanyList").innerHTML = html || "<div style='color:var(--muted); padding:16px;'>No companies registered yet.</div>";
+}
+
+async function loadSuperAdminData() {
+    const [cSnap, uSnap] = await Promise.all([db.ref("companies").once("value"), db.ref("users").once("value")]);
+    allCompanies = cSnap.val() || {};
+    var uAll = uSnap.val() || {}, totalUsers = 0; userCountsByCompany = {};
+    Object.keys(uAll).forEach(uid => { totalUsers++; var cid = uAll[uid].companyId; if (cid) userCountsByCompany[cid] = (userCountsByCompany[cid] || 0) + 1; });
+    $("saTotUsers").innerText = totalUsers;
+    renderCompanies();
+}
+
+async function createTenant() {
+    var name = $("ncName").value.trim(), code = sanitizeKey($("ncCode").value.trim()).toUpperCase(), expiry = $("ncExpiry").value;
+    if (!name || !code || !expiry) return showToast("Company Name, Code, and Plan Expiry are required.", "error");
+    var existing = (await db.ref("company_codes/" + code).once("value")).val();
+    if (existing) return showToast("Company Code already exists. Choose a unique code.", "error");
+    var enabledDepts = []; if ($("ncDeptTemp").checked) enabledDepts.push("tempering"); if ($("ncDeptCut").checked) enabledDepts.push("cutting");
+    if (!enabledDepts.length) return showToast("Enable at least one department.", "warn");
+    var cid = "cmp_" + code.toLowerCase() + "_" + Date.now().toString(36), prim = $("ncColor").value || "#0b3b66";
+    var updates = {};
+    updates["company_codes/" + code] = cid;
+    updates["companies/" + cid + "/profile"] = {
+        companyId: cid, code, name, shortPrefix: name.replace(/[^A-Za-z0-9]+/g, "_").substring(0, 18),
+        addressLine1: $("ncAddr1").value.trim(), addressLine2: $("ncAddr2").value.trim(), gstin: $("ncGstin").value.trim(), hsn: "700719",
+        contact: "", adminName: $("ncAdminName").value.trim() || "Operations Admin", signatory: "Authorized Signatory",
+        bank: { name: "", accountNo: "", ifsc: "", branch: "" },
+        terms: "1. Delivery within 5-7 working days from PI confirmation.\n2. Payment terms as agreed on confirmation.\n3. No size modifications after order confirmation.\n4. Unloading and transit insurance by consignee.",
+        furnaceLabel: $("ncFurnace").value.trim() || "TEMPERING FURNACE",
+        effectiveBedArea: parseFloat($("ncEffBed").value) || 7.2835, fullBedArea: parseFloat($("ncFullBed").value) || 10.405,
+        enabledDepts, officeEnabled: $("ncOffice").checked,
+        theme: { primary: prim, primary2: "#1d4ed8", primaryLight: "#2563eb", accent: "#0ea5e9" },
+        plan: $("ncPlan").value, isActive: true, planExpiry: expiry, createdAt: Date.now()
+    };
+    updates["companies/" + cid + "/settings"] = { adminPin: "1234", archivePin: "2026", fullBedArea: parseFloat($("ncFullBed").value) || 10.405, cuttingFullBedArea: 10.405 };
+    updates["companies/" + cid + "/office/serial_v2"] = { series: 1, maxLimit: 10000, qt: 1, pi: 1, wo: 1 };
+    await db.ref().update(updates);
+    var inviteUrl = `${window.location.origin}/login.html?co=${encodeURIComponent(code)}`;
+    $("ncResultText").innerText = `Created ${name} (${code}) — Share invite link: ${inviteUrl}`;
+    $("ncCopyBtn").onclick = () => copyTextFallback(inviteUrl, "Invite link copied.");
+    $("ncResultBox").classList.remove("hide");
+    $("ncName").value = ""; $("ncCode").value = "";
+    showToast(`Company ${name} created.`, "success");
+    loadSuperAdminData();
+}
+
+async function toggleActive(cid, newState) {
+    if (!(await erpConfirm(newState ? "Reactivate access for this company?" : "Suspend all access for this company immediately?", "Subscription Status"))) return;
+    await db.ref(`companies/${cid}/profile/isActive`).set(newState);
+    showToast(newState ? "Company activated." : "Company suspended.", "success"); loadSuperAdminData();
+}
+async function toggleOfficeModule(cid, newState) {
+    await db.ref(`companies/${cid}/profile/officeEnabled`).set(newState);
+    showToast(newState ? "Office module enabled." : "Office module disabled.", "success"); loadSuperAdminData();
+}
+async function extendExpiry(cid, addDays) {
+    var cur = (allCompanies[cid] && allCompanies[cid].profile && allCompanies[cid].profile.planExpiry) || getLocalDate();
+    var base = cur > getLocalDate() ? new Date(cur + "T00:00:00") : new Date();
+    base.setDate(base.getDate() + addDays);
+    var nextStr = base.getFullYear() + "-" + String(base.getMonth() + 1).padStart(2, "0") + "-" + String(base.getDate()).padStart(2, "0");
+    await db.ref(`companies/${cid}/profile`).update({ planExpiry: nextStr, isActive: true });
+    showToast(`Plan extended to ${nextStr}.`, "success"); loadSuperAdminData();
+}
+
+auth.onAuthStateChanged(async user => {
+    if (!user) {
+        $("saGateMsg").innerText = "Please sign in with your Super Admin account to access this console.";
+        $("saLoginActions").classList.remove("hide"); return;
+    }
+    var saSnap = await db.ref("super_admins/" + user.uid).once("value");
+    if (saSnap.val() !== true) {
+        $("saGateMsg").innerText = "Your account is not listed under super_admins in Firebase. Add your UID below as true in Firebase Console -> Realtime Database -> super_admins.";
+        $("saUidValue").innerText = user.uid;
+        $("saUidBox").classList.remove("hide");
+        return;
+    }
+    $("saGate").classList.add("hide"); $("saMain").classList.remove("hide");
+    $("ncExpiry").value = getLocalDate(365);
+    loadSuperAdminData();
+});
+</script>
+</body>
+</html>

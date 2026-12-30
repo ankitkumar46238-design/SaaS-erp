@@ -1,0 +1,52 @@
+{
+  "rules": {
+    "super_admins": {
+      ".read": "auth != null",
+      ".write": false
+    },
+    "company_codes": {
+      ".read": "auth != null && root.child('super_admins/' + auth.uid).val() === true",
+      ".write": "auth != null && root.child('super_admins/' + auth.uid).val() === true",
+      "$code": {
+        ".read": "auth != null"
+      }
+    },
+    "users": {
+      ".indexOn": ["companyId"],
+      ".read": "auth != null && (root.child('super_admins/' + auth.uid).val() === true || (root.child('users/' + auth.uid + '/status').val() === 'approved' && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'hod') && query.orderByChild == 'companyId' && query.equalTo == root.child('users/' + auth.uid + '/companyId').val()))",
+      "$uid": {
+        ".read": "auth != null && ($uid === auth.uid || root.child('super_admins/' + auth.uid).val() === true || (root.child('users/' + auth.uid + '/status').val() === 'approved' && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'hod') && data.child('companyId').val() === root.child('users/' + auth.uid + '/companyId').val()))",
+        ".write": "auth != null && (root.child('super_admins/' + auth.uid).val() === true || ($uid === auth.uid && !data.exists() && newData.child('status').val() === 'pending' && newData.child('role').val() === 'staff' && newData.child('companyId').isString()) || (root.child('users/' + auth.uid + '/status').val() === 'approved' && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'hod') && data.child('companyId').val() === root.child('users/' + auth.uid + '/companyId').val() && (!newData.exists() || newData.child('companyId').val() === data.child('companyId').val())))"
+      }
+    },
+    "companies": {
+      ".read": "auth != null && root.child('super_admins/' + auth.uid).val() === true",
+      ".write": "auth != null && root.child('super_admins/' + auth.uid).val() === true",
+      "$cid": {
+        "profile": {
+          ".read": "auth != null && (root.child('super_admins/' + auth.uid).val() === true || (root.child('users/' + auth.uid + '/companyId').val() === $cid && root.child('users/' + auth.uid + '/status').val() === 'approved'))",
+          ".write": "auth != null && (root.child('super_admins/' + auth.uid).val() === true || (root.child('users/' + auth.uid + '/companyId').val() === $cid && root.child('users/' + auth.uid + '/status').val() === 'approved' && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'hod') && newData.child('isActive').val() === data.child('isActive').val() && newData.child('planExpiry').val() === data.child('planExpiry').val() && newData.child('companyId').val() === data.child('companyId').val() && newData.child('code').val() === data.child('code').val()))"
+        },
+        "workorders": {
+          ".indexOn": ["date", "woNo"]
+        },
+        "breakage": {
+          ".indexOn": ["date"]
+        },
+        "archived_workorders": {
+          ".indexOn": ["date", "woNo"]
+        },
+        "cutting": {
+          "breakage": {
+            ".indexOn": ["date"]
+          },
+          "archived_workorders": {
+            ".indexOn": ["date", "woNo"]
+          }
+        },
+        ".read": "auth != null && (root.child('super_admins/' + auth.uid).val() === true || (root.child('users/' + auth.uid + '/companyId').val() === $cid && root.child('users/' + auth.uid + '/status').val() === 'approved' && root.child('companies/' + $cid + '/profile/isActive').val() === true))",
+        ".write": "auth != null && (root.child('super_admins/' + auth.uid).val() === true || (root.child('users/' + auth.uid + '/companyId').val() === $cid && root.child('users/' + auth.uid + '/status').val() === 'approved' && root.child('companies/' + $cid + '/profile/isActive').val() === true))"
+      }
+    }
+  }
+}

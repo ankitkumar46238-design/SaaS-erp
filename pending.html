@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="stylesheet" href="styles.css">
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<title>Work in Progress • GlassERP</title>
+</head>
+<body>
+<div class="wrap">
+    <div class="box">
+        <div class="page-hero">
+            <div><h2>Work in Progress (WIP)</h2><div class="subtitle">Partially completed orders — select any card to log remaining pieces</div></div>
+            <button type="button" class="red btn-sm" onclick="pendingOrdersPDF()">Download WIP PDF</button>
+        </div>
+        <div class="kpi-grid">
+            <div class="kpi-card" style="--kpi-color:#ea580c;"><div class="kpi-label">Active WIP Orders</div><div class="kpi-val" id="wipCount">0</div></div>
+            <div class="kpi-card" style="--kpi-color:#dc2626;"><div class="kpi-label">Pending Qty</div><div class="kpi-val" id="wipPendPcs">0</div></div>
+            <div class="kpi-card" style="--kpi-color:#7c3aed;"><div class="kpi-label">Overdue (3+ Days)</div><div class="kpi-val" id="wipLate">0</div></div>
+        </div>
+        <input id="wipFilter" placeholder="Filter WIP by W.O. No. or Customer..." oninput="renderWIP()" style="margin-bottom:10px;">
+        <div id="pendingWIPList">Loading...</div>
+    </div>
+</div>
+<script src="core.js"></script>
+<script src="logoManager.js"></script>
+<script>
+function renderWIP() {
+    var q = ($("wipFilter").value || "").trim().toLowerCase(), list = [], totPend = 0, lateCnt = 0;
+    Object.keys(window.liveStatsData).forEach(k => {
+        var d = window.liveStatsData[k]; if (!d) return;
+        var prod = parseInt(d.produced, 10) || 0, pend = parseInt(d.pending, 10) || 0;
+        if (prod > 0 && pend > 0 && d.status !== "Dispatched") {
+            if (!q || (d.woNo || "").toLowerCase().includes(q) || (d.customer || "").toLowerCase().includes(q)) list.push(d);
+            totPend += pend; if (isLate(d.date)) lateCnt++;
+        }
+    });
+    list.sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+    $("wipCount").innerText = list.length; $("wipPendPcs").innerText = totPend; $("wipLate").innerText = lateCnt;
+    $("pendingWIPList").innerHTML = list.map(d => {
+        var tot = parseInt(d.totalQty, 10) || 1, pr = parseInt(d.produced, 10) || 0, pd = parseInt(d.pending, 10) || 0, pct = Math.min(100, Math.round((pr / tot) * 100)), age = getOrderAgeDays(d.date);
+        var badge = age >= 3 ? `<span class="pill pill-red">Overdue (${age}d)</span>` : `<span class="pill pill-orange">${age}d</span>`;
+        return `<div class="card" style="border-left-color:${age >= 3 ? "#dc2626" : "#ea580c"}; flex-direction:column; align-items:stretch;" onclick="window.location.href='update.html?wo=${encodeURIComponent(d.woNo)}'">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div><b style="font-size:15.5px; color:var(--primary-light);">W.O. ${sanitize(d.woNo)}</b> ${badge}<div style="font-size:13px; color:var(--muted); margin-top:2px;">${sanitize(d.customer || "N/A")} &bull; Date: ${d.date || "-"}</div></div>
+                <div style="text-align:right;"><span class="pill pill-red">Pending: ${pd} Pcs</span><div style="font-size:11.5px; color:var(--success); font-weight:800; margin-top:3px;">Produced: ${pr}/${tot} (${pct}%)</div></div>
+            </div>
+            <div style="height:6px; background:var(--surface-3); border-radius:999px; overflow:hidden; margin-top:6px;"><div style="height:100%; width:${pct}%; background:linear-gradient(90deg,#16a34a,#22c55e);"></div></div>
+        </div>`;
+    }).join("") || "<div style='padding:24px; text-align:center; color:var(--muted); font-weight:700;'>No work in progress orders pending.</div>";
+}
+initAppShell({ pageId: "pending", onOrdersUpdate: renderWIP });
+</script>
+</body>
+</html>
