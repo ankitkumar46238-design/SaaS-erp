@@ -76,6 +76,15 @@ window.AI_CONFIG = {
     proxyUrl: "/.netlify/functions/ai-ocr"
 };
 
+// Capture Super Admin target company from URL (?cid=...) so navigation stays inside that workspace
+(function syncSaCompanyFromUrl() {
+    try {
+        var params = new URLSearchParams(window.location.search);
+        var urlCid = (params.get("cid") || "").trim();
+        if (urlCid) localStorage.setItem("erp_saCompanyId", urlCid);
+    } catch (e) {}
+})();
+
 // ===== MULTI-TENANT PATH & STORAGE HELPERS =====
 function companyPath(nodePath) {
     if (!window.CURRENT_COMPANY_ID) throw new Error("Company session not initialized.");
@@ -285,6 +294,19 @@ function renderSubscriptionLockScreen(profile) {
         </div>`;
 }
 
+function injectSuperAdminBanner(profile, isSubValid) {
+    if ($("saViewingBar")) return;
+    var statusTag = isSubValid ? "ACTIVE" : "SUSPENDED/EXPIRED";
+    var bar = document.createElement("div");
+    bar.id = "saViewingBar";
+    bar.style.cssText = "background:linear-gradient(90deg,#3b0764,#6d28d9); color:#fff; padding:6px 14px; font-size:11.5px; font-weight:800; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; letter-spacing:0.3px;";
+    bar.innerHTML = `
+        <span>SUPER ADMIN MODE &bull; Workspace: ${sanitize((profile && profile.name) || window.CURRENT_COMPANY_ID)} (${sanitize((profile && profile.code) || "-")}) &bull; ${statusTag}</span>
+        <a href="super-admin.html" style="background:rgba(255,255,255,0.18); color:#fff; text-decoration:none; padding:4px 11px; border-radius:999px; border:1px solid rgba(255,255,255,0.35); font-size:11px; font-weight:800;">&larr; Super Admin Console</a>
+    `;
+    document.body.insertBefore(bar, document.body.firstChild);
+}
+
 // ===== COMMON UTILITIES =====
 function $(id) { return document.getElementById(id); }
 
@@ -401,6 +423,7 @@ function toggleMenu() {
 
 async function logout() {
     if (!(await erpConfirm("Are you sure you want to sign out?", "Sign Out"))) return;
+    try { localStorage.removeItem("erp_saCompanyId"); } catch (e) {}
     auth.signOut().then(() => window.location.replace("login.html"));
 }
 
@@ -737,7 +760,15 @@ function initAppShell(opts) {
             var isSA = false;
             try { isSA = (await db.ref("super_admins/" + user.uid).once("value")).val() === true; } catch (e) {}
 
-            if (!ud || ud.status !== "approved" || !ud.companyId) {
+            var activeCompanyId = (ud && ud.status === "approved" && ud.companyId) ? ud.companyId : null;
+            var saSelectedCid = "";
+            try { saSelectedCid = (localStorage.getItem("erp_saCompanyId") || "").trim(); } catch (e) {}
+
+            if (isSA && saSelectedCid) {
+                activeCompanyId = saSelectedCid;
+            }
+
+            if (!activeCompanyId) {
                 if (isSA) {
                     window.location.replace("super-admin.html");
                     return;
@@ -746,28 +777,50 @@ function initAppShell(opts) {
                 window.location.replace("login.html");
                 return;
             }
-            window.currentUserProfile = ud;
-            window.CURRENT_COMPANY_ID = ud.companyId;
 
             if (isSA) {
                 window.isSuperAdminUser = true;
                 if ($("superAdminNavLink")) $("superAdminNavLink").classList.remove("hide");
+                window.currentUserProfile = Object.assign({}, ud || {}, {
+                    name: (ud && ud.name) || user.displayName || "Super Admin",
+                    email: (ud && ud.email) || user.email || "",
+                    companyId: activeCompanyId,
+                    role: "admin",
+                    department: "both",
+                    status: "approved"
+                });
+            } else {
+                window.currentUserProfile = ud;
             }
+            window.CURRENT_COMPANY_ID = activeCompanyId;
 
             var profSnap = await db.ref(companyPath("profile")).once("value");
             var profile = profSnap.val();
-            if (!isSubscriptionValid(profile)) {
+            if (!profile) {
+                if (isSA) {
+                    try { localStorage.removeItem("erp_saCompanyId"); } catch (e) {}
+                    window.location.replace("super-admin.html");
+                    return;
+                }
+                renderSubscriptionLockScreen(null);
+                return;
+            }
+
+            var subValid = isSubscriptionValid(profile);
+            if (!subValid && !isSA) {
                 renderSubscriptionLockScreen(profile);
                 return;
             }
+
             applyCompanyBranding(profile);
+            if (isSA) injectSuperAdminBanner(profile, subValid);
 
             if (profile.officeEnabled === false) {
                 document.querySelectorAll('[data-office-nav="1"]').forEach(el => el.remove());
             }
 
             var enabledDepts = getEnabledDepartments();
-            var allowedDept = getUserAllowedDept(ud);
+            var allowedDept = getUserAllowedDept(window.currentUserProfile);
             var targetDept = getActiveDept().id;
             if (!enabledDepts.includes(targetDept)) targetDept = enabledDepts[0] || "tempering";
             if (allowedDept !== "both" && targetDept !== allowedDept) targetDept = allowedDept;
@@ -783,7 +836,7 @@ function initAppShell(opts) {
             } else {
                 if ($("sidebarDeptBadge")) $("sidebarDeptBadge").innerText = getActiveDept().code + " • ASSIGNED";
             }
-            if ($("sidebarUserEmail")) $("sidebarUserEmail").innerText = (ud.name || "User") + " • " + (ud.email || user.email);
+            if ($("sidebarUserEmail")) $("sidebarUserEmail").innerText = (window.currentUserProfile.name || "User") + " • " + (window.currentUserProfile.email || user.email);
             if (typeof loadSavedLogos === "function") loadSavedLogos();
 
             var _masterCache = {}, _progCache = {};
@@ -805,7 +858,7 @@ function initAppShell(opts) {
                 db.ref(deptProgressPath()).off("value");
                 db.ref(deptProgressPath()).on("value", pSnap => { _progCache = pSnap.val() || {}; _rebuildLiveStats(); });
             }
-            if (typeof opts.onReady === "function") opts.onReady(user, ud, profile);
+            if (typeof opts.onReady === "function") opts.onReady(user, window.currentUserProfile, profile);
         }).catch(err => showToast("Session error: " + err.message, "error"));
     });
 }

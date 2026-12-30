@@ -8,20 +8,57 @@
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+<style>
+.sa-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.72);
+    backdrop-filter: blur(4px);
+    z-index: 4500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px;
+}
+.sa-modal-box {
+    width: 100%;
+    max-width: 720px;
+    max-height: 88vh;
+    overflow-y: auto;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 20px;
+    box-shadow: var(--shadow-lg);
+}
+.sa-user-row {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 9px;
+}
+</style>
 </head>
 <body>
 <div id="toastContainer"></div>
 <div class="header" style="background:linear-gradient(135deg,#1e1b4b 0%,#4c1d95 55%,#7c3aed 100%);">
-    <div class="header-left"><a href="index.html" class="icon-btn" title="Open ERP">&larr;</a></div>
-    <div class="header-brand"><div class="title">Glass Nexus India — Super Admin</div><div class="sub">Multi-Tenant SaaS Control Console &bull; v1.0</div></div>
+    <div class="header-left">
+        <button type="button" class="icon-btn" onclick="openLastCompanyOrWarn()" title="Return to Last Opened ERP">&larr;</button>
+    </div>
+    <div class="header-brand">
+        <div class="title">Glass Nexus India &mdash; Super Admin</div>
+        <div class="sub">Multi-Tenant SaaS Control Console &bull; v1.0</div>
+    </div>
     <div class="header-right">
-        <button type="button" class="icon-btn" id="themeBtn" onclick="toggleDarkMode()" title="Toggle Theme">Theme</button>
+        <button type="button" class="icon-btn" id="themeBtn" onclick="toggleDarkMode()" title="Toggle Theme">&#127769;</button>
         <button type="button" class="icon-btn" onclick="logout()" title="Sign Out">Exit</button>
     </div>
 </div>
 
 <div class="wrap">
-    <!-- Auth / Unauthorized Gate -->
+    <!-- Auth / Verification Gate -->
     <div class="box" id="saGate" style="max-width:520px; margin:35px auto; text-align:center;">
         <h2 style="margin:0 0 8px;">Super Admin Verification</h2>
         <p id="saGateMsg" style="font-size:13.5px; color:var(--muted);">Checking super administrator permissions...</p>
@@ -41,13 +78,13 @@
             <div class="kpi-card" style="--kpi-color:#4f46e5;"><div class="kpi-label">Total Companies</div><div class="kpi-val" id="saTotComp">0</div></div>
             <div class="kpi-card" style="--kpi-color:#16a34a;"><div class="kpi-label">Active Subscriptions</div><div class="kpi-val" id="saActComp">0</div></div>
             <div class="kpi-card" style="--kpi-color:#dc2626;"><div class="kpi-label">Suspended / Expired</div><div class="kpi-val" id="saSuspComp">0</div></div>
-            <div class="kpi-card" style="--kpi-color:#0891b2;"><div class="kpi-label">Registered Users</div><div class="kpi-val" id="saTotUsers">0</div></div>
+            <div class="kpi-card" style="--kpi-color:#0891b2;"><div class="kpi-label">Pending Approvals</div><div class="kpi-val" id="saPendUsers">0</div><div class="kpi-sub"><span id="saTotUsers">0</span> Total Users</div></div>
         </div>
 
         <!-- Create New Company Tenant -->
         <div class="box">
             <div class="page-hero">
-                <div><h2>Create New Company Tenant</h2><div class="subtitle">Onboard a new glass factory workspace and generate a unique signup link</div></div>
+                <div><h2>Create New Company Tenant</h2><div class="subtitle">Onboard a new glass factory workspace and generate a unique invite link</div></div>
             </div>
             <div class="row">
                 <div class="col" style="flex:1.5;"><label class="field-label">Company Name *</label><input id="ncName" placeholder="e.g., APEX GLASS INDUSTRIES"></div>
@@ -73,16 +110,20 @@
                 <label class="sticker-check"><input type="checkbox" id="ncOffice" checked> Office Module (PI / W.O.)</label>
             </div>
             <button type="button" class="purple" onclick="createTenant()">Create Company Workspace</button>
-            <div id="ncResultBox" class="hide" style="margin-top:12px; padding:12px; background:var(--success-bg); border:1px solid var(--success); border-radius:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+
+            <div id="ncResultBox" class="hide" style="margin-top:12px; padding:12px 14px; background:var(--success-bg); border:1px solid var(--success); border-radius:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                 <div style="font-size:13px; font-weight:700;" id="ncResultText"></div>
-                <button type="button" class="green btn-sm" id="ncCopyBtn">Copy Invite Link</button>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" class="blue btn-sm" id="ncOpenBtn">Open Company ERP</button>
+                    <button type="button" class="green btn-sm" id="ncCopyBtn">Copy Invite Link</button>
+                </div>
             </div>
         </div>
 
         <!-- Companies Directory -->
         <div class="box">
             <div class="page-hero">
-                <div><h2>Registered Companies</h2><div class="subtitle">Activate, suspend, extend expiry dates, or copy onboarding links</div></div>
+                <div><h2>Registered Companies</h2><div class="subtitle">Open any company's ERP directly, approve its admins/staff, or control subscriptions</div></div>
                 <input id="saSearch" placeholder="Search company name or code..." oninput="renderCompanies()" style="width:260px; max-width:100%; margin:0;">
             </div>
             <div id="saCompanyList" style="display:flex; flex-direction:column; gap:10px;"></div>
@@ -90,9 +131,51 @@
     </div>
 </div>
 
+<!-- Manage Company Users Modal -->
+<div id="saUsersModal" class="sa-modal-backdrop hide">
+    <div class="sa-modal-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid var(--border); padding-bottom:12px; margin-bottom:14px; gap:10px;">
+            <div>
+                <h3 style="margin:0; font-size:17px; font-weight:900; color:var(--primary-light);" id="umTitle">Manage Company Users</h3>
+                <div style="font-size:12px; color:var(--muted);" id="umSub">Approve company admins and staff</div>
+            </div>
+            <button type="button" class="close-btn" onclick="closeUsersModal()">&times;</button>
+        </div>
+
+        <div id="umCompanyUsers"></div>
+
+        <div id="umUnassignedSection" class="hide" style="margin-top:18px; padding-top:14px; border-top:1px dashed var(--border);">
+            <h4 style="margin:0 0 8px; font-size:13.5px; color:var(--warning);">Unassigned / Legacy Users (Assign to this Company)</h4>
+            <div id="umUnassignedUsers"></div>
+        </div>
+    </div>
+</div>
+
 <script src="core.js"></script>
 <script>
-var allCompanies = {}, userCountsByCompany = {};
+var allCompanies = {};
+var allUsersMap = {};
+var userCountsByCompany = {};
+var pendingCountsByCompany = {};
+var modalCompanyId = null;
+
+function openCompanyWorkspace(cid) {
+    if (!cid) return;
+    try { localStorage.setItem("erp_saCompanyId", cid); } catch (e) {}
+    window.location.href = "index.html?cid=" + encodeURIComponent(cid);
+}
+
+function openLastCompanyOrWarn() {
+    var cid = "";
+    try { cid = localStorage.getItem("erp_saCompanyId") || ""; } catch (e) {}
+    if (cid && allCompanies[cid]) {
+        openCompanyWorkspace(cid);
+    } else {
+        var firstCid = Object.keys(allCompanies)[0];
+        if (firstCid) openCompanyWorkspace(firstCid);
+        else showToast("Create a company first, then click Open ERP.", "info");
+    }
+}
 
 function renderCompanies() {
     var q = ($("saSearch").value || "").trim().toLowerCase(), keys = Object.keys(allCompanies);
@@ -102,36 +185,154 @@ function renderCompanies() {
         var valid = isSubscriptionValid(p);
         if (valid) act++; else susp++;
         if (q && !(p.name || "").toLowerCase().includes(q) && !(p.code || "").toLowerCase().includes(q)) return;
-        var col = valid ? "#16a34a" : "#dc2626", inviteUrl = `${window.location.origin}/login.html?co=${encodeURIComponent(p.code || "")}`;
+
+        var col = valid ? "#16a34a" : "#dc2626";
+        var inviteUrl = `${window.location.origin}/login.html?co=${encodeURIComponent(p.code || "")}`;
+        var uCount = userCountsByCompany[cid] || 0;
+        var pCount = pendingCountsByCompany[cid] || 0;
+        var pendBadge = pCount > 0 ? `<span class="pill pill-orange" style="margin-left:4px;">${pCount} Pending</span>` : "";
+
         html += `<div style="background:var(--surface-2); border:1px solid var(--border); border-left:5px solid ${col}; border-radius:13px; padding:15px;">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px;">
                 <div>
                     <b style="font-size:15.5px; color:var(--primary-light);">${sanitize(p.name || cid)}</b>
                     <span class="pill pill-blue" style="margin-left:6px;">Code: ${sanitize(p.code || "-")}</span>
                     <span class="pill ${valid ? "pill-green" : "pill-red"}" style="margin-left:4px;">${valid ? "Active" : "Suspended / Expired"}</span>
-                    <div style="font-size:12px; color:var(--muted); margin-top:4px;">Plan: <b>${sanitize(p.plan || "Pro")}</b> &bull; Expiry: <b>${sanitize(p.planExpiry || "-")}</b> &bull; Users: <b>${userCountsByCompany[cid] || 0}</b> &bull; Office: <b>${p.officeEnabled === false ? "OFF" : "ON"}</b></div>
+                    ${pendBadge}
+                    <div style="font-size:12px; color:var(--muted); margin-top:4px;">
+                        Plan: <b>${sanitize(p.plan || "Pro")}</b> &bull; Expiry: <b>${sanitize(p.planExpiry || "-")}</b> &bull; Users: <b>${uCount}</b> &bull; Office: <b>${p.officeEnabled === false ? "OFF" : "ON"}</b>
+                    </div>
                 </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                    <button type="button" class="blue btn-sm" onclick="copyTextFallback('${escapeJsArg(inviteUrl)}', 'Onboarding link copied.')">Copy Invite Link</button>
-                    <button type="button" class="teal btn-sm" onclick="extendExpiry('${escapeJsArg(cid)}', 30)">+30 Days</button>
-                    <button type="button" class="purple btn-sm" onclick="extendExpiry('${escapeJsArg(cid)}', 365)">+1 Year</button>
+                    <button type="button" class="green btn-sm" onclick="openCompanyWorkspace('${escapeJsArg(cid)}')">Open ERP &rarr;</button>
+                    <button type="button" class="orange btn-sm" onclick="openUsersModal('${escapeJsArg(cid)}')">Manage Users (${uCount})</button>
+                    <button type="button" class="blue btn-sm" onclick="copyTextFallback('${escapeJsArg(inviteUrl)}', 'Invite link copied.')">Copy Invite Link</button>
+                    <button type="button" class="teal btn-sm" onclick="extendExpiry('${escapeJsArg(cid)}', 30)">+30d</button>
+                    <button type="button" class="purple btn-sm" onclick="extendExpiry('${escapeJsArg(cid)}', 365)">+1 Yr</button>
                     <button type="button" class="gray btn-sm" onclick="toggleOfficeModule('${escapeJsArg(cid)}', ${p.officeEnabled === false ? "true" : "false"})">${p.officeEnabled === false ? "Enable Office" : "Disable Office"}</button>
                     <button type="button" class="${p.isActive === false ? "green" : "red"} btn-sm" onclick="toggleActive('${escapeJsArg(cid)}', ${p.isActive === false ? "true" : "false"})">${p.isActive === false ? "Activate" : "Suspend"}</button>
                 </div>
             </div>
         </div>`;
     });
-    $("saTotComp").innerText = keys.length; $("saActComp").innerText = act; $("saSuspComp").innerText = susp;
+    $("saTotComp").innerText = keys.length;
+    $("saActComp").innerText = act;
+    $("saSuspComp").innerText = susp;
     $("saCompanyList").innerHTML = html || "<div style='color:var(--muted); padding:16px;'>No companies registered yet.</div>";
 }
 
 async function loadSuperAdminData() {
     const [cSnap, uSnap] = await Promise.all([db.ref("companies").once("value"), db.ref("users").once("value")]);
     allCompanies = cSnap.val() || {};
-    var uAll = uSnap.val() || {}, totalUsers = 0; userCountsByCompany = {};
-    Object.keys(uAll).forEach(uid => { totalUsers++; var cid = uAll[uid].companyId; if (cid) userCountsByCompany[cid] = (userCountsByCompany[cid] || 0) + 1; });
+    allUsersMap = uSnap.val() || {};
+    var totalUsers = 0, totalPending = 0;
+    userCountsByCompany = {};
+    pendingCountsByCompany = {};
+
+    Object.keys(allUsersMap).forEach(uid => {
+        var u = allUsersMap[uid];
+        if (!u) return;
+        totalUsers++;
+        if (u.status === "pending") totalPending++;
+        if (u.companyId) {
+            userCountsByCompany[u.companyId] = (userCountsByCompany[u.companyId] || 0) + 1;
+            if (u.status === "pending") pendingCountsByCompany[u.companyId] = (pendingCountsByCompany[u.companyId] || 0) + 1;
+        }
+    });
+
     $("saTotUsers").innerText = totalUsers;
+    $("saPendUsers").innerText = totalPending;
     renderCompanies();
+    if (modalCompanyId) renderUsersModalBody();
+}
+
+function openUsersModal(cid) {
+    modalCompanyId = cid;
+    var p = (allCompanies[cid] && allCompanies[cid].profile) || {};
+    $("umTitle").innerText = "Users — " + (p.name || cid);
+    $("umSub").innerText = `Company Code: ${p.code || "-"} • Approve first owner as Admin so they can manage their own staff`;
+    $("saUsersModal").classList.remove("hide");
+    renderUsersModalBody();
+}
+
+function closeUsersModal() {
+    modalCompanyId = null;
+    $("saUsersModal").classList.add("hide");
+}
+
+function renderUsersModalBody() {
+    if (!modalCompanyId) return;
+    var compUsers = [], unassigned = [];
+    Object.keys(allUsersMap).forEach(uid => {
+        var u = allUsersMap[uid];
+        if (!u) return;
+        if (u.companyId === modalCompanyId) compUsers.push({ uid, ...u });
+        else if (!u.companyId) unassigned.push({ uid, ...u });
+    });
+
+    compUsers.sort((a, b) => (a.status === "pending" ? -1 : 1));
+
+    $("umCompanyUsers").innerHTML = compUsers.length ? compUsers.map(u => {
+        var col = u.status === "approved" ? "#16a34a" : "#ea580c";
+        var isAdm = u.role === "admin" || u.role === "hod";
+        return `<div class="sa-user-row" style="border-left:4px solid ${col};">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <div>
+                    <b>${sanitize(u.name || "User")}</b>
+                    <span class="pill ${isAdm ? "pill-purple" : "pill-blue"}" style="margin-left:4px;">${isAdm ? "Company Admin" : "Staff"}</span>
+                    <div style="font-size:12px; color:var(--muted);">${sanitize(u.email || u.uid)} &bull; Dept: ${sanitize(u.department || "tempering")}</div>
+                </div>
+                <b style="font-size:12px; color:${col};">${sanitize((u.status || "pending").toUpperCase())}</b>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+                <button type="button" class="purple btn-sm" onclick="saUpdateUser('${escapeJsArg(u.uid)}', { status:'approved', role:'admin', department:'both' })">Approve as Admin</button>
+                <button type="button" class="green btn-sm" onclick="saUpdateUser('${escapeJsArg(u.uid)}', { status:'approved', role:'staff' })">Approve as Staff</button>
+                ${u.status === "approved" ? `<button type="button" class="orange btn-sm" onclick="saUpdateUser('${escapeJsArg(u.uid)}', { status:'pending' })">Suspend</button>` : ""}
+                <button type="button" class="red btn-sm" onclick="saDeleteUser('${escapeJsArg(u.uid)}', '${escapeJsArg(u.name || u.email)}')">Delete</button>
+            </div>
+        </div>`;
+    }).join("") : `<div style="padding:18px; text-align:center; color:var(--muted); font-size:13px; background:var(--surface-2); border-radius:12px;">No users have signed up for this company yet. Share the Invite Link with the company owner so they can register.</div>`;
+
+    if (unassigned.length) {
+        $("umUnassignedSection").classList.remove("hide");
+        $("umUnassignedUsers").innerHTML = unassigned.map(u => `
+            <div class="sa-user-row">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                    <div><b>${sanitize(u.name || "User")}</b><div style="font-size:12px; color:var(--muted);">${sanitize(u.email || u.uid)}</div></div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="purple btn-sm" onclick="saAssignUser('${escapeJsArg(u.uid)}', 'admin')">Assign as Admin</button>
+                        <button type="button" class="blue btn-sm" onclick="saAssignUser('${escapeJsArg(u.uid)}', 'staff')">Assign as Staff</button>
+                    </div>
+                </div>
+            </div>`).join("");
+    } else {
+        $("umUnassignedSection").classList.add("hide");
+    }
+}
+
+async function saUpdateUser(uid, patch) {
+    await db.ref("users/" + uid).update(patch);
+    showToast("User permissions updated.", "success");
+    loadSuperAdminData();
+}
+
+async function saAssignUser(uid, role) {
+    if (!modalCompanyId) return;
+    await db.ref("users/" + uid).update({
+        companyId: modalCompanyId,
+        role: role,
+        department: role === "admin" ? "both" : "tempering",
+        status: "approved"
+    });
+    showToast("User assigned to company.", "success");
+    loadSuperAdminData();
+}
+
+async function saDeleteUser(uid, label) {
+    if (!(await erpConfirm(`Delete user record "${label}"?`, "Delete User"))) return;
+    await db.ref("users/" + uid).remove();
+    showToast("User deleted.", "info");
+    loadSuperAdminData();
 }
 
 async function createTenant() {
@@ -141,6 +342,7 @@ async function createTenant() {
     if (existing) return showToast("Company Code already exists. Choose a unique code.", "error");
     var enabledDepts = []; if ($("ncDeptTemp").checked) enabledDepts.push("tempering"); if ($("ncDeptCut").checked) enabledDepts.push("cutting");
     if (!enabledDepts.length) return showToast("Enable at least one department.", "warn");
+
     var cid = "cmp_" + code.toLowerCase() + "_" + Date.now().toString(36), prim = $("ncColor").value || "#0b3b66";
     var updates = {};
     updates["company_codes/" + code] = cid;
@@ -158,10 +360,12 @@ async function createTenant() {
     };
     updates["companies/" + cid + "/settings"] = { adminPin: "1234", archivePin: "2026", fullBedArea: parseFloat($("ncFullBed").value) || 10.405, cuttingFullBedArea: 10.405 };
     updates["companies/" + cid + "/office/serial_v2"] = { series: 1, maxLimit: 10000, qt: 1, pi: 1, wo: 1 };
+
     await db.ref().update(updates);
     var inviteUrl = `${window.location.origin}/login.html?co=${encodeURIComponent(code)}`;
-    $("ncResultText").innerText = `Created ${name} (${code}) — Share invite link: ${inviteUrl}`;
+    $("ncResultText").innerText = `Created ${name} (${code}) — Share invite link or open its ERP now.`;
     $("ncCopyBtn").onclick = () => copyTextFallback(inviteUrl, "Invite link copied.");
+    $("ncOpenBtn").onclick = () => openCompanyWorkspace(cid);
     $("ncResultBox").classList.remove("hide");
     $("ncName").value = ""; $("ncCode").value = "";
     showToast(`Company ${name} created.`, "success");
@@ -173,10 +377,12 @@ async function toggleActive(cid, newState) {
     await db.ref(`companies/${cid}/profile/isActive`).set(newState);
     showToast(newState ? "Company activated." : "Company suspended.", "success"); loadSuperAdminData();
 }
+
 async function toggleOfficeModule(cid, newState) {
     await db.ref(`companies/${cid}/profile/officeEnabled`).set(newState);
     showToast(newState ? "Office module enabled." : "Office module disabled.", "success"); loadSuperAdminData();
 }
+
 async function extendExpiry(cid, addDays) {
     var cur = (allCompanies[cid] && allCompanies[cid].profile && allCompanies[cid].profile.planExpiry) || getLocalDate();
     var base = cur > getLocalDate() ? new Date(cur + "T00:00:00") : new Date();
